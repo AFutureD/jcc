@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>棱彩阵容透视</title>
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<style>
+/* Layout: one page. Sticky header holds the board; below it the comp read-out (functions, composition, per-hero stats), then the trait matrix as the picking surface; a bottom sheet lists the heroes of whatever is selected. */
+:root{
+  --bg:#F5F3FA; --surface:#FFFFFF; --ink:#1D1930; --muted:#665F7D; --line:#DDD7EA;
+  --accent:#A3148F; --accent-soft:#F3DDF0; --on-accent:#FFFFFF;
+  --c1:#6F7A8C; --c2:#1F8F5F; --c3:#2A74CC; --c4:#8A3FD1; --c5:#B97F00; --c7:#D4336D;
+  --warn:#B45309; --ok:#1F8F5F; --phys:#B4530A; --mag:#2A62CC; --bronze:#A56A43; --silver:#7D8899; --gold:#C79412; --prism:#A3148F;
+  --f-body:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  --f-num:ui-rounded,"SF Pro Rounded",-apple-system,"Helvetica Neue","Segoe UI",Roboto,"PingFang SC",sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#14111D; --surface:#1E1A2B; --ink:#EDE9F6; --muted:#A199B8; --line:#352E4A;
+  --accent:#F06BC0; --accent-soft:#3A1D38; --on-accent:#1A0F18;
+  --c1:#9AA4B5; --c2:#4CC38A; --c3:#5AA2F0; --c4:#B57BF0; --c5:#E8B33A; --c7:#FF6F9F;
+  --warn:#F5A524; --ok:#4CC38A; --phys:#F59E5B; --mag:#7AA7FF; --bronze:#C98A5E; --silver:#A7B1C2; --gold:#E8B33A; --prism:#F06BC0; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#14111D; --surface:#1E1A2B; --ink:#EDE9F6; --muted:#A199B8; --line:#352E4A;
+  --accent:#F06BC0; --accent-soft:#3A1D38; --on-accent:#1A0F18;
+  --c1:#9AA4B5; --c2:#4CC38A; --c3:#5AA2F0; --c4:#B57BF0; --c5:#E8B33A; --c7:#FF6F9F;
+  --warn:#F5A524; --ok:#4CC38A; --phys:#F59E5B; --mag:#7AA7FF; --bronze:#C98A5E; --silver:#A7B1C2; --gold:#E8B33A; --prism:#F06BC0; color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1200px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h2{font-size:15px;font-weight:700;letter-spacing:.04em;margin:0;text-wrap:balance}
+p{margin:0}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.grow{flex:1}
+.c1{--cc:var(--c1)}.c2{--cc:var(--c2)}.c3{--cc:var(--c3)}.c4{--cc:var(--c4)}.c5{--cc:var(--c5)}.c7{--cc:var(--c7)}
+.cb{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:50%;background:var(--cc);color:var(--surface);font:700 11px/1 var(--f-num);font-style:normal;flex:none}
+
+/* sticky header + board */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--surface);border-bottom:1px solid var(--line)}
+.top-row{display:flex;align-items:center;gap:10px;padding-block:8px 6px}
+.top h1{font-weight:800;font-size:17px;letter-spacing:.08em;margin:0;line-height:1.2}
+.top h1 small{font-family:var(--f-num);font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--accent);margin-left:6px;vertical-align:1px}
+.stepper{display:inline-flex;align-items:center;gap:6px}
+.stepper button{width:32px;height:32px;border:1px solid var(--line);background:var(--surface);border-radius:8px;font-size:16px;line-height:1}
+.stepper output{min-width:34px;text-align:center;font:700 14px var(--f-num)}
+.board-empty{color:var(--muted);font-size:13px;padding:2px 0}
+
+main{padding-block:12px 0;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bar > *{min-width:0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 12px;min-height:34px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+select,input[type="search"]{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;min-height:36px;max-width:100%}
+input[type="search"]{flex:1;min-width:140px}
+.note{background:var(--accent-soft);border-radius:8px;padding:8px 12px;font-size:13px;overflow-wrap:anywhere}
+.stats{color:var(--muted);font-size:13px}
+.stats b{color:var(--ink);font-family:var(--f-num)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);align-items:center}
+.legend > span{display:inline-flex;align-items:center;gap:5px}
+.legend{--avs:26px}
+.legend .lg{width:16px;height:14px;border-radius:3px;border:1px solid var(--line)}
+
+/* matrix avatars: bright with a check when on the board, muted when only available */
+.mxa{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
+.mx .mxa{width:58px;--avs:36px}
+.mxi{position:relative;line-height:0}
+.mxn{font-size:10px;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.mxa:not(.on) .mxn{color:var(--muted)}
+.mxa.on .mxn{font-weight:700}
+.mxa:not(.on) .av img{filter:saturate(.5);opacity:.8}
+.mxa.on .mxi::after{content:"✓";position:absolute;right:-4px;bottom:-4px;width:14px;height:14px;border-radius:50%;background:var(--ok);color:var(--surface);font:700 9px/14px var(--f-num);text-align:center;box-shadow:0 0 0 1.5px var(--surface)}
+.mxa.dm{opacity:.2}
+
+/* matrix */
+.mxwrap{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.mx{border-collapse:collapse;font-size:12px}
+.mx th,.mx td{border:1px solid var(--line);padding:0}
+.mx th{--tc:var(--muted)}
+.mx th.lv0{--tc:var(--bronze)}.mx th.lv1{--tc:var(--silver)}.mx th.lv2{--tc:var(--gold)}.mx th.lv3{--tc:var(--prism)}
+.mx thead th{vertical-align:bottom;padding:6px 0;font-weight:500;color:var(--muted)}
+.mx tbody th{position:sticky;left:0;background:var(--surface);text-align:left;padding:0 8px;white-space:nowrap;font-weight:500;z-index:1}
+.mx th.touch{color:var(--ink)}
+.mx th.on{color:var(--ink);font-weight:700}
+.mx th.off{color:var(--muted)}
+.mx th.x{font-style:italic}
+/* selected row or column: a frame floating over the table, so selecting never changes any cell size */
+.mxfr{position:absolute;border:2px solid var(--ink);border-radius:3px;pointer-events:none}
+.mxfr.r{z-index:2}
+.mx .ch,.mx .rh{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:inherit}
+.mx .ch{display:inline-grid;grid-template-rows:58px 16px 78px 14px;row-gap:4px;justify-items:center;padding:0 2px;min-width:34px}
+.mx .ch .vh{writing-mode:vertical-rl;letter-spacing:.1em;align-self:end}
+.mx .ch .pips{flex-direction:column-reverse;align-self:end}
+.mx .ch .tgs{display:flex;flex-direction:column;align-items:center}
+.mx .rh{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;padding:6px 0}
+.mx .rl{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.mx .hn{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:var(--muted);color:var(--surface);font:700 10px/1 var(--f-num);font-style:normal}
+.mx th.on .hn{background:var(--tc)}
+.pips{display:inline-flex;gap:2px}
+.pips i{font:500 10px/1 var(--f-num);font-style:normal;min-width:15px;padding:3px 2px;text-align:center;border-radius:3px;border:1px solid var(--line);color:var(--muted)}
+.pips i.f{background:var(--tc);border-color:var(--tc);color:var(--surface)}
+.pips i.nx{--pf:color-mix(in srgb,var(--tc) 36%,transparent);border-color:var(--muted);color:var(--ink);background:linear-gradient(to right,var(--pf) var(--p,0%),transparent var(--p,0%))}
+.mx .ch .pips i.nx{background:linear-gradient(to top,var(--pf) var(--p,0%),transparent var(--p,0%))}
+.pips i.nx.one{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.mx th:not(.on):not(.touch) .pips{opacity:.55}
+.mx .tg{font:700 10.5px/1.25 var(--f-num);font-style:normal;white-space:nowrap}
+.mx .tg.over{color:var(--warn)}
+.mx .tg.full{color:var(--muted)}
+.mx .sepr{border-bottom:2px solid var(--muted)}
+.mx .sepc{border-right:2px solid var(--muted)}
+/* every hero cell is one fixed 70×70 unit; several heroes in one cell stack downward, so only that row grows */
+.mx td button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:70px;min-height:70px;margin:auto;border:0;padding:8px 6px;background:none}
+.mx td.far{opacity:.55}
+/* tier-up hints are the only cell backgrounds, both light: pink = one trait goes up a tier, amber = row and column both do */
+.mx td.up1,.legend .up1{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.mx td.up2,.legend .up2{background:color-mix(in srgb,var(--gold) 26%,var(--surface))}
+.mx td.sel{box-shadow:inset 0 0 0 2.5px var(--ink);opacity:1}
+.hint{max-width:65ch}
+
+/* bottom sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 24px rgb(0 0 0 / .16);max-height:46vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet-in{max-width:1200px;width:100%;margin:0 auto;display:flex;flex-direction:column;min-height:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sheet-h{display:flex;align-items:center;gap:10px;padding:10px 0 8px}
+.sheet-h h2{flex:1;min-width:0}
+.sheet-h h2 span{font-weight:500;font-size:12px}
+.sheet-b{overflow-y:auto;display:flex;flex-direction:column;padding-bottom:12px;-webkit-overflow-scrolling:touch}
+/* trait description at the top of the sheet */
+.tdesc{display:flex;flex-direction:column;gap:8px;padding:2px 0 12px;font-size:13px;line-height:1.6;max-width:80ch}
+.tdl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.tdl li{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+.tdl li.on,.tdl li.nx{color:var(--ink)}
+.tdn{flex:none;min-width:34px;padding:0 4px;margin-top:2px;text-align:center;font:700 11px/18px var(--f-num);font-style:normal;white-space:nowrap;border:1px solid var(--line);border-radius:5px;color:var(--muted)}
+.tdl li.on .tdn{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tdl li.nx .tdn{border-color:var(--accent);color:var(--ink)}
+.sti{display:inline-block;width:15px;height:15px;vertical-align:-3px;margin:0 1px;object-fit:contain}
+.hr{--avs:40px;display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+.hr-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.hr-m b{font-size:14px}
+.hr-n{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.hr-n .upn{color:var(--accent);font-weight:700}
+.hr-n .sep{font-style:normal;margin:0 5px;opacity:.6}
+.lock{font-style:normal;font-weight:500;font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 3px;margin-left:6px;vertical-align:1px}
+.hr .star{color:var(--gold);min-width:52px}
+/* overview */
+.sec{display:flex;flex-direction:column;gap:8px}
+.fn{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.fnb{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 9px;min-width:0}
+.fnb.off{background:transparent;border-style:dashed;color:var(--muted)}
+.fnb.sel{border-color:var(--ink);border-style:solid;box-shadow:inset 0 0 0 1px var(--ink)}
+.fn-h{display:flex;align-items:center;gap:6px}
+.fn-h b{font-size:13px}
+.fn-p{font-size:12px;color:var(--muted);overflow-wrap:anywhere;line-height:1.35}
+.pill{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ok);color:var(--surface);font:700 10px/1 var(--f-num);font-style:normal}
+.split{display:flex;flex:1;min-width:0;gap:2px;flex-wrap:wrap}
+.sg{min-width:max-content;padding:4px 8px;font-size:12px;border-radius:5px;background:color-mix(in srgb,var(--sc) 20%,var(--surface));white-space:nowrap}
+.sg b{font-family:var(--f-num)}
+.sg.g1{--sc:var(--ink)}.sg.g2{--sc:var(--muted)}.sg.ph{--sc:var(--phys)}.sg.mg{--sc:var(--mag)}
+details.sec > summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none;padding:2px 0}
+details.sec > summary::-webkit-details-marker{display:none}
+details.sec > summary h2::before{content:"▸";display:inline-block;width:1.1em;color:var(--muted)}
+details.sec[open] > summary h2::before{content:"▾"}
+.tabwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.tab-empty{padding:10px 12px}
+.stt{border-collapse:collapse;font-size:12px;width:100%}
+.stt th,.stt td{padding:0;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+.stt tbody tr:last-child td{border-bottom:0}
+.stt thead th{font-weight:500;color:var(--muted)}
+.stt thead button{background:none;border:0;padding:8px;width:100%;text-align:right;color:inherit}
+.stt thead button.act{color:var(--ink);font-weight:700}
+.stt th:first-child,.stt td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.stt th:first-child button,.stt .fxh,.stt .fxc{text-align:left}
+.stt .fxh{padding:8px}
+.stt td.n{padding:6px 8px;font-family:var(--f-num);font-variant-numeric:tabular-nums;background:linear-gradient(to right,color-mix(in srgb,var(--accent) 16%,transparent) var(--p,0%),transparent var(--p,0%))}
+.stt td.top{font-weight:800}
+.stt .nm{--avs:34px;display:flex;align-items:center;gap:10px;background:none;border:0;padding:6px 8px;text-align:left;width:100%}
+.stt .nm .nmt{display:flex;flex-direction:column;line-height:1.25}
+.stt .nm small{color:var(--muted);font-size:11px}
+.stt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+.stt .fxc{padding:6px 8px;color:var(--muted)}
+.hr-r{font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px}
+.fx{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.hr-s{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.hr-s .sep{font-style:normal;margin:0 4px;opacity:.6}
+/* avatars: image when available, otherwise the first character of the name */
+.av{position:relative;display:inline-grid;place-items:center;width:var(--avs,34px);height:var(--avs,34px);border-radius:9px;border:2.5px solid var(--cc);padding:1.5px;background:var(--surface);overflow:hidden;flex:none}
+.av i{font-style:normal;font-weight:700;font-size:calc(var(--avs,34px)*.4);line-height:1;color:var(--ink)}
+.av img{position:absolute;top:1.5px;left:1.5px;width:calc(100% - 3px);height:calc(100% - 3px);border-radius:5px;object-fit:cover;display:block}
+.board{display:flex;flex-wrap:wrap;gap:5px;padding-bottom:8px}
+.bc{border:0;background:none;padding:0;border-radius:8px;line-height:0}
+.bc.sel .av{outline:2px solid var(--ink);outline-offset:1px}
+/* current comp panel */
+.now{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:14px}
+.blk{display:flex;flex-direction:column;gap:6px}
+.blk h3{font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--muted);margin:0}
+.units{display:flex;flex-direction:column;gap:6px}
+.urow{display:flex;gap:6px;align-items:flex-start}
+.urow + .urow{border-top:1px dashed var(--line);padding-top:6px}
+.ulab{flex:none;width:30px;display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:6px;font-size:11px;line-height:1.2;color:var(--muted)}
+.ulab b{font:700 16px/1.1 var(--f-num);color:var(--ink)}
+.ugrid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:2px}
+.ut{--avs:46px;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;border-radius:8px;padding:5px 2px;min-width:0;text-align:center}
+.ut.sel{background:var(--accent-soft)}
+.avw{position:relative;line-height:0;margin-bottom:3px}
+.avw .cb{position:absolute;right:-6px;bottom:-5px;box-shadow:0 0 0 1.5px var(--surface)}
+.ut b{font-size:12px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.ut small{font-size:10.5px;line-height:1.2;color:var(--muted)}
+.ut .st{color:var(--gold);font-size:9px;letter-spacing:.5px;line-height:1}
+.traits{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* lit trait chip: the count as a large numeral in the tier colour on the left; name above the tier pips on the right */
+.tr{--tc:var(--muted);display:inline-grid;grid-template-columns:auto auto;justify-content:start;align-items:center;gap:4px 6px;border:1.5px solid var(--tc);background:var(--bg);border-radius:8px;padding:3px 8px;min-height:30px;font-size:13px}
+.tr.lv0{--tc:var(--bronze)}.tr.lv1{--tc:var(--silver)}.tr.lv2{--tc:var(--gold)}.tr.lv3{--tc:var(--prism)}
+.tr .pips{grid-column:2}
+.tr .tn{grid-row:span 2;align-self:center;min-width:22px;padding-right:2px;text-align:center;color:var(--tc);font:800 24px/1 var(--f-num);font-style:normal;font-variant-numeric:tabular-nums}
+.tr.off{border:1px dashed var(--line);background:transparent;color:var(--muted);font-size:12px;min-height:26px;padding:2px 7px}
+.tr.off.one{border-color:var(--accent);color:var(--ink)}
+.tr.solo{border:1px solid var(--line);font-size:12px;min-height:26px;padding:2px 7px}
+.tr.sel{box-shadow:0 0 0 1.5px var(--ink)}
+.now .fnb.on{background:var(--bg)}
+/* page: main column on the left, recommended comps pinned on the right (below the main column on narrow screens) */
+.page{display:grid;grid-template-columns:minmax(0,1200px) 276px;justify-content:center;column-gap:12px;padding:0 max(16px,env(safe-area-inset-right,0px)) 96px max(16px,env(safe-area-inset-left,0px))}
+.page > main.wrap{max-width:none;margin:0;padding-left:0;padding-right:0;min-width:0}
+.top .wrap,.sheet-in{max-width:1520px}
+.rec{position:sticky;top:calc(var(--top-h,100px) + env(safe-area-inset-top,0px) + 12px);align-self:start;margin-top:12px;max-height:calc(100vh - var(--top-h,100px) - env(safe-area-inset-top,0px) - 24px - var(--sheet-h,0px));display:flex;flex-direction:column;gap:8px;min-width:0}
+.rec-h{display:flex;align-items:baseline;gap:8px}
+.seg{display:flex;gap:2px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--surface)}
+.seg button{flex:1 1 auto;border:0;background:none;border-radius:6px;padding:4px 6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+.rec-body{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:18px;padding:0 2px 2px;margin:0 -2px -2px;overscroll-behavior:contain}
+.rs{display:flex;flex-direction:column;gap:8px}
+.rs-h{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:baseline;gap:8px;margin:0 -2px;padding:2px 2px 4px;box-shadow:0 1px 0 var(--line)}
+.rs-h h3{margin:0;font-size:13px;font-weight:700;letter-spacing:.04em}
+.imp{display:flex;gap:6px}
+.imp input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 9px;min-height:34px;font-size:12.5px}
+.rc-list{display:flex;flex-direction:column;gap:6px}
+.rc{position:relative;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:10px}
+.rc:hover{border-color:var(--muted)}
+.rc.sel{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.rc-main{container-type:inline-size;display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px}
+.rc-h{display:flex;align-items:center;gap:6px;min-width:0;min-height:26px;padding-right:52px}
+.rc-h b{font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;color:var(--surface);font:800 11px/1 var(--f-num);font-style:normal}
+.q.qS{background:var(--gold)}.q.qA{background:var(--silver)}.q.qL{background:var(--accent);color:var(--on-accent)}
+.rc-go{position:absolute;top:7px;right:8px;min-height:26px;padding:2px 10px;font-size:12px}
+.rc-av{--avs:26px;display:flex;flex-wrap:wrap;gap:2px}
+.rc-main .rc-av{--avs:min(26px,calc((100cqw - 16px) / 9))}
+.rca{position:relative;line-height:0;flex:none}
+.rca .av,.hx .av{border-width:2px;padding:1px;border-radius:7px}
+.rca .av img,.hx .av img{top:1px;left:1px;width:calc(100% - 2px);height:calc(100% - 2px);border-radius:4px}
+/* gold star: the guide wants this unit at 3 stars; green check: already on the board */
+.rca.s3::before,.hx.s3::before{content:"★";position:absolute;left:-3px;top:-3px;z-index:1;width:12px;height:12px;border-radius:50%;background:var(--gold);color:var(--surface);font:700 8px/12px var(--f-num);text-align:center;box-shadow:0 0 0 1.5px var(--surface)}
+.rca.on::after,.hx.on::after{content:"✓";position:absolute;right:-3px;bottom:-3px;z-index:1;width:12px;height:12px;border-radius:50%;background:var(--ok);color:var(--surface);font:700 8px/12px var(--f-num);text-align:center;box-shadow:0 0 0 1.5px var(--surface)}
+.rc-t{display:flex;flex-wrap:wrap;gap:2px 9px;font-size:12px;line-height:1.35}
+.rt{--tc:var(--muted);white-space:nowrap}
+.rt.lv0{--tc:var(--bronze)}.rt.lv1{--tc:var(--silver)}.rt.lv2{--tc:var(--gold)}.rt.lv3{--tc:var(--prism)}
+.rt b{color:var(--tc);font:800 13px var(--f-num);margin-right:2px}
+.rc-m{font-size:11px;color:var(--muted)}
+.rc-m .sep{font-style:normal;margin:0 5px;opacity:.6}
+.rc-m .hit{color:var(--ok);font-weight:600}
+.rt.open{--tc:var(--muted);color:var(--muted)}
+.rc-empty{margin:0;font-size:12.5px;line-height:1.55;border:1px dashed var(--line);border-radius:10px;padding:10px;color:var(--muted)}
+.rc-empty.warn{border-style:solid;border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.rc-sum{margin:0;padding:0 2px;font-size:12px}
+.smk{display:inline-block;margin-right:6px;padding:0 6px;border-radius:5px;background:var(--gold);color:var(--surface);font-weight:700;font-size:11px;line-height:17px;vertical-align:1px}
+.rec-note{font-size:11.5px;padding:4px 2px 2px}
+.rc-list > .rec-note:only-child{border:1px dashed var(--line);border-radius:10px;padding:10px}
+/* comp detail in the sheet */
+.rcd{display:flex;flex-direction:column;gap:12px;padding:2px 0 10px}
+.rcd h3{font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--muted);margin:0}
+.rcd-g{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-start}
+.rcd-r{flex:1;min-width:260px;display:flex;flex-direction:column;gap:12px}
+.hxb{--avs:38px;display:flex;flex-direction:column;gap:3px;padding:4px 0}
+.hxr{display:flex;gap:4px}
+.hxr.sh{margin-left:21px}
+.hx{position:relative;display:grid;place-items:center;width:38px;height:42px;line-height:0}
+.hx:empty{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--line);opacity:.55}
+.rce{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.rce li{display:flex;align-items:center;gap:8px;font-size:12.5px;min-width:0}
+.rce b{flex:none;min-width:5em;font-weight:600}
+.rce li > span:last-child{color:var(--muted);overflow-wrap:anywhere}
+.rcs{display:flex;align-items:center;gap:8px}
+.rcs + .rcs{margin-top:6px}
+.rcs-l{flex:none;width:3em;font-size:12px;color:var(--muted)}
+.tbtn{margin-left:10px;border:1px solid currentColor;background:none;color:inherit;border-radius:6px;padding:1px 9px;font-size:12px}
+@media (max-width:1099px){
+  .page{grid-template-columns:minmax(0,1fr)}
+  .rec{position:static;max-height:none;margin:4px 0 0}
+  .rec-body{overflow:visible}
+  .rs-h{position:static}
+  .rc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+  .rec-note,.rc-empty,.rc-sum{grid-column:1/-1}
+}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sheet-h,0px) + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:13px;max-width:min(90vw,440px);z-index:20;text-align:center}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="top-row">
+    <h1>棱彩阵容透视<small>S19</small></h1><span class="grow"></span>
+    <div class="stepper"><span class="muted small">人口</span><button data-act="lv-" aria-label="减少人口">−</button><output id="lv">8/8</output><button data-act="lv+" aria-label="增加人口">+</button></div>
+  </div>
+  <div id="board" class="board" aria-label="当前阵容"></div>
+</div></header>
+
+<div class="page">
+<main class="wrap">
+  <p id="err" class="note" hidden></p>
+  <p id="example" class="note" hidden>下面是一套示例阵容（5 五杀乐队 + 5 主宰）的当前效果。点「清空」开始自己的构筑，或直接在矩阵里增减棋子。</p>
+  <section class="now">
+    <div class="bar"><h2>当前阵容</h2><p id="stats" class="stats"></p><span class="grow"></span><button class="btn" data-act="save">保存</button><button class="btn" data-act="code">复制阵容码</button><button class="btn" data-act="clear">清空</button></div>
+    <div id="sona" class="bar" hidden><label for="band">娑娜加盟的乐队</label><select id="band"></select></div>
+    <div id="units" class="units"></div>
+    <div class="blk"><h3>羁绊</h3><div id="traits" class="traits"></div></div>
+    <div class="blk"><h3>功能</h3><div id="fn" class="fn"></div></div>
+    <div class="blk" id="comp-b"><h3>构成</h3><div id="comp"></div></div>
+    <p class="small muted hint">点棋子、羁绊或功能，下方会列出相关的棋子，可以直接加入或移出。虚线框表示阵容里没有这项。重伤主要来自装备，自带的棋子很少；治疗和护盾多数只作用于自己。</p>
+  </section>
+  <details class="sec" id="stat-d" open>
+    <summary><h2>棋子数值</h2><span class="muted small">点表头排序，色条是相对本阵容最高值的比例</span></summary>
+    <div id="sttab" class="tabwrap"></div>
+  </details>
+  <h2>羁绊矩阵</h2>
+  <div class="bar"><input id="q" type="search" placeholder="按名字找棋子" aria-label="按名字找棋子"></div>
+  <div class="legend">
+    <span><span id="lg-on"></span>亮色带勾：已在阵容</span><span><span id="lg-off"></span>偏灰：可选</span>
+    <span>头像边框颜色是费用<i class="cb c1">1</i><i class="cb c2">2</i><i class="cb c3">3</i><i class="cb c4">4</i><i class="cb c5">5</i><i class="cb c7">7</i></span>
+    <span><span class="pips"><i class="nx one" style="--p:50%">5</i></span>下一档只差一个</span><span><i class="lg up1"></i>加入可升一档</span><span><i class="lg up2"></i>行和列都能升档</span>
+  </div>
+  <div id="mxwrap" class="mxwrap"></div>
+  <p class="small muted hint">行是乐队/流派，列是职业，格子里每个头像是一个同时拥有两者的棋子。点格子、行头或列头，下方会列出对应的棋子，可以直接加入或移出。阵容碰到的羁绊排在粗线以内，「无乐队/流派」「无职业」里已加入阵容的棋子单独放在最前面的一行、一列，其余的留在最后；表头的小格是各个档位：填满表示已达到，半填的一格是下一档，填多少就是进度多少，粉色描边表示只差一个；「多 N」是超出当前档位的人数。</p>
+  <p class="small muted hint">数据：S19「棱彩音乐盛典」94 个棋子与 47 个羁绊，取自 2026 年 12 月 1 日前后的测试服数据，正式服数值可能有调整；棋子名、羁绊名、每个棋子的羁绊、费用和是否需要解锁已在 2026 年 12 月 4 日对照云顶大数据（datatft）S19 资料库逐个核对，按金铲铲之战的叫法。棋子头像取自云顶大数据（datatft）的 S19 皮肤头像。棋子数值是基础值（来源未标星级，应为 1 星），不含羁绊、星级和装备加成；7 个棋子的部分数值来源缺失或有误，显示为「—」。定位沿用官方分类，前排后排按射程划分（射程 2 及以下算前排），构成里的输出指所有非坦克棋子。自带功能是从技能和专属羁绊描述里按关键词提取的，可能有个别遗漏。K/DA 按星级总和计算档位。专属羁绊（一个棋子独有）在场即生效；「合奏」每局随机分配棋子，未计入。「复制阵容码」生成的是云顶大数据（datatft）阵容模拟器「导出代码」的同一格式（02 + 每个棋子 3 位编号 + TFTSet19），最多 10 个棋子，可以在那里的「导入代码」还原，那里「导出代码」得到的码也可以粘到右侧「我的阵容」导入（导入的棋子按两星算）；娑娜在这个格式里没有编号，会被跳过。「我的阵容」只存在这台设备的浏览器里，最多 30 套。</p>
+</main>
+<aside class="rec" aria-label="阵容">
+  <div class="rec-h"><h2>阵容</h2></div>
+  <div class="rec-body">
+    <section class="rs" aria-labelledby="rs-mine">
+      <div class="rs-h"><h3 id="rs-mine">我的阵容</h3><span id="mine-n" class="muted small"></span></div>
+      <form id="imp" class="imp" autocomplete="off"><input id="imp-in" type="text" spellcheck="false" autocapitalize="off" placeholder="粘贴阵容码，回车导入" aria-label="阵容码"><button class="btn" type="submit">导入</button></form>
+      <div id="mine-list" class="rc-list"></div>
+    </section>
+    <section class="rs" aria-labelledby="rs-rec">
+      <div class="rs-h"><h3 id="rs-rec">推荐阵容</h3><span id="rec-n" class="muted small">金铲铲官网</span></div>
+      <div class="seg" role="group" aria-label="推荐阵容排序方式"><button data-act="rsort" data-k="def" aria-pressed="true">官网顺序</button><button data-act="rsort" data-k="fit" aria-pressed="false">最接近当前阵容</button><button data-act="rsort" data-k="max" aria-pressed="false">最大羁绊</button></div>
+      <div id="rc-list" class="rc-list"></div>
+    </section>
+  </div>
+</aside>
+</div>
+<div id="sheet" class="sheet" hidden><div class="sheet-in"><div class="sheet-h"><h2 id="sheet-t"></h2><button class="btn" data-act="close">关闭</button></div><div id="sheet-b" class="sheet-b"></div></div></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+window.addEventListener("error",function(e){var el=document.getElementById("err");if(!el)return;el.hidden=false;el.textContent="页面脚本出错，请把这行文字发给 Claude："+(e.message||"未知错误")+"（第 "+(e.lineno||"?")+" 行）"});
+</script>
+<script>
+/*CORE-START*/
+const TR={
+ beach:{n:'海之歌',k:'o',bp:[3,5,7]}, classical:{n:'古典乐',k:'o',bp:[2,4,6]}, edm:{n:'电子舞曲',k:'o',bp:[2]},
+ gufeng:{n:'国风',k:'o',bp:[2,3,4]}, heart:{n:'心之钢',k:'o',bp:[1,3,5,7]}, hyper:{n:'高能流行',k:'o',bp:[2,3,4,5]},
+ ill:{n:'大触打击乐',k:'o',bp:[2,3,4]}, ionic:{n:'离子火花',k:'o',bp:[3,5,7,10]}, jazz:{n:'爵士乐',k:'o',bp:[2,3,4]},
+ kda:{n:'K/DA',k:'o',bp:[3,5,7,10,13,15,21],stars:true}, penta:{n:'五杀乐队',k:'o',bp:[3,5,7]}, rnb:{n:'R&B',k:'o',bp:[1,2]},
+ rock:{n:'摇滚恶魔',k:'o',bp:[3,4,5,7]}, td:{n:'真实伤害',k:'o',bp:[3,5]},
+ arc:{n:'法师',k:'c',bp:[2,4,6]}, body:{n:'护卫',k:'c',bp:[2,4,6]}, choreo:{n:'编舞师',k:'c',bp:[2,3,4,5]}, encore:{n:'安可',k:'c',bp:[2,4]},
+ front:{n:'主唱',k:'c',bp:[2,4,6]}, hit:{n:'音乐制作人',k:'c',bp:[2,4]}, jug:{n:'主宰',k:'c',bp:[2,4,6]}, mgr:{n:'经纪人',k:'c',bp:[2,3,4]},
+ prod:{n:'天才',k:'c',bp:[2,3,4,5]}, ren:{n:'非主流',k:'c',bp:[2,3,4,5]}, slay:{n:'舞者',k:'c',bp:[2,4,6]}, swift:{n:'迅击鼓手',k:'c',bp:[2,3,4,5]},
+ trick:{n:'花式射手',k:'c',bp:[2,3,4]},
+ collab:{n:'合奏',k:'x',bp:[3,5]},
+ bit8:{n:'8比特音乐',k:'s',bp:[1]}, beat:{n:'节奏大师',k:'s',bp:[1]}, boy:{n:'幻翎BOYS',k:'s',bp:[1]}, composer:{n:'作曲家',k:'s',bp:[1]},
+ country:{n:'乡村音乐',k:'s',bp:[1]}, disco:{n:'迪斯科',k:'s',bp:[1]}, emo:{n:'EMO',k:'s',bp:[1]}, free:{n:'说唱女王',k:'s',bp:[1]},
+ goth:{n:'哥特',k:'s',bp:[1]}, hype:{n:'气氛大王',k:'s',bp:[1]}, indie:{n:'独立音乐人',k:'s',bp:[1]}, mari:{n:'马里亚奇',k:'s',bp:[1]},
+ melo:{n:'灵罗吉他',k:'s',bp:[1]}, monster:{n:'一只怪乐团',k:'s',bp:[1]}, producer:{n:'音乐总监',k:'s',bp:[1]}, mogul:{n:'唱片大亨',k:'s',bp:[1]},
+ synth:{n:'合成器浪潮',k:'s',bp:[1]}, tango:{n:'探戈',k:'s',bp:[1]}, wind:{n:'乐风仙子',k:'s',bp:[1]}
+};
+// id, 名字, 费用, 羁绊, 需解锁, 占用人口
+const HR=[
+ ['elise','伊莉丝',1,'ionic front'],['gnar','纳尔',1,'penta trick'],['katarina','卡特琳娜',1,'classical slay'],['kayn','凯隐',1,'heart slay'],
+ ['kennen','凯南',1,'td body'],['kobuko','可酷伯',1,'hyper front',1],['lillia','莉莉娅',1,'kda body'],['neeko','妮蔻',1,'kda encore prod'],
+ ['olaf','奥拉夫',1,'penta rock jug'],['sett','瑟提',1,'heart front'],['taric','塔里克',1,'beach jug'],['varus','韦鲁斯',1,'rock encore'],
+ ['yunara','芸阿娜',1,'ionic swift'],['ziggs','吉格斯',1,'hyper arc swift'],['zoe','佐伊',1,'beach arc'],
+ ['annie','安妮',2,'ionic arc jug'],['ashe','艾希',2,'beach swift',1],['camille','卡蜜尔',2,'rock slay'],['ezreal','伊泽瑞尔',2,'heart encore'],
+ ['gragas','古拉加斯',2,'kda jug'],['illaoi','俄洛伊',2,'ill front'],['jax','贾克斯',2,'edm body swift'],['karthus','卡尔萨斯',2,'penta arc'],
+ ['lucian','卢锡安',2,'jazz hit encore'],['lulu','璐璐',2,'hyper choreo',1],['lux','拉克丝',2,'ionic prod'],['nasus','内瑟斯',2,'classical body'],
+ ['qiyana','奇亚娜',2,'td ren'],['renata','烈娜塔·戈拉斯克',2,'classical choreo'],['renekton','雷克顿',2,'beach front'],['samira','莎弥拉',2,'classical ren trick',1],
+ ['seraphine','萨勒芬妮',2,'indie',1],['tristana','崔丝塔娜',2,'hyper hit',1],
+ ['amumu','阿木木',3,'emo'],['bard','巴德',3,'jazz swift'],['braum','布隆',3,'ill jug'],['briar','贝蕾亚',3,'ionic slay'],
+ ['draven','德莱文',3,'ill trick'],['ekko','艾克',3,'td jug prod'],['evelynn','伊芙琳',3,'kda ren',1],['galio','加里奥',3,'jazz front'],
+ ['ksante','奎桑提',3,'heart body'],['kaisa','卡莎',3,'kda trick'],['malzahar','玛尔扎哈',3,'composer prod'],['senna','赛娜',3,'td hit'],
+ ['swain','斯维因',3,'rock arc front'],['syndra','辛德拉',3,'beach choreo'],['tibbers','提伯斯',3,'ionic body',1],['viego','佛耶戈',3,'penta choreo slay'],
+ ['ahri','阿狸',4,'kda choreo'],['alistar','阿利斯塔',4,'country',1],['alune','拉露恩',4,'heart mgr prod',1],['aurora','阿萝拉',4,'ionic ren'],
+ ['garen','盖伦',4,'synth choreo'],['graves','格雷福斯',4,'beach ren'],['jhin','烬',4,'classical encore'],['jinx','金克丝',4,'ionic hit',1],
+ ['kayle','凯尔',4,'penta swift',1],['leona','蕾欧娜',4,'kda body mgr'],['locke','洛克',4,'rock swift'],['mel','梅尔',4,'rnb arc'],
+ ['shyvana','希瓦娜',4,'ionic front'],['thresh','锤石',4,'classical front',1],['vayne','薇恩',4,'rock trick',1],['wukong','孙悟空',4,'gufeng',1],
+ ['xayah','霞',4,'gufeng hit'],['yasuo','亚索',4,'td slay',1],['yone','永恩',4,'heart slay'],['yorick','约里克',4,'penta jug'],
+ ['yuumi','悠米',4,'ill encore'],['zac','扎克',4,'beach jug',1],
+ ['akali_kda','阿卡丽·K/DA',5,'kda',1],['akali_td','阿卡丽·真实伤害',5,'td free',1],['aphelios','厄斐琉斯',5,'heart',1],['mundo','蒙多医生',5,'mogul mgr'],
+ ['gwen','格温',5,'ionic melo',1],['janna','迦娜',5,'wind gufeng prod',1],['leesin','李青',5,'gufeng',1],['mf','厄运小姐',5,'bit8 hit'],
+ ['mordekaiser','莫德凯撒',5,'penta',1],['nidalee','奈德丽',5,'mari choreo'],['nunu','努努和威朗普',5,'disco front'],['pyke','派克',5,'rock ren',1],
+ ['rell','芮尔',5,'rnb beat'],['taliyah','塔莉垭',5,'beach encore',1],['teemo','提莫',5,'hyper hype',1],['tf','崔斯特',5,'tango trick'],
+ ['vi','蔚',5,'edm jug'],['vladimir','弗拉基米尔',5,'classical arc',1],['zeri','泽丽',5,'goth swift'],
+ ['baron','纳什男爵',7,'monster',1,2],['rakan','洛',7,'boy choreo',1],['smeech','史密奇',7,'jazz slay',1],['sona','娑娜',7,'producer collab',1]
+];
+const TID=Object.keys(TR),TI={};
+TID.forEach((id,i)=>{TR[id].id=id;TR[id].i=i;TR[id].m=[];TI[id]=i});
+const TA=TID.map(id=>TR[id]),NT=TA.length;
+const H=HR.map((r,i)=>({i,id:r[0],n:r[1],c:r[2],t:r[3].split(' '),u:!!r[4],slots:r[5]||1}));
+const HI={};
+H.forEach(h=>{HI[h.id]=h;h.ti=h.t.map(t=>TI[t]);h.t.forEach(t=>TR[t].m.push(h))});
+// 定位 生命 攻击 攻速 双抗 初始法力 法力上限 射程（测试服基础值；- 表示来源缺失或明显有误）
+const ST=`elise MT 700 50 0.6 40 60 120 1
+gnar HS 500 40 0.7 25 0 3 4
+katarina MF 650 30 0.75 35 0 40 1
+kayn AF 650 42 0.75 35 0 30 1
+kennen MT 700 45 0.65 45 0 0 1
+kobuko MT 700 65 0.6 40 40 90 1
+lillia MT 700 45 0.6 40 40 100 1
+neeko MC 500 30 0.7 25 0 40 4
+olaf AT 650 60 0.6 40 0 0 1
+sett AT 700 45 0.6 30 30 90 1
+taric MT 700 65 0.65 40 30 90 1
+varus AC 500 35 0.7 25 30 70 4
+yunara AM 500 50 0.7 25 50 80 4
+ziggs MM 500 10 0.7 25 0 50 4
+zoe MC 500 30 0.7 25 15 90 4
+annie MT 900 50 0.6 45 20 80 1
+ashe AM 550 50 0.75 30 20 60 5
+camille AF 750 45 0.8 45 0 40 1
+ezreal AC 550 40 0.75 30 0 35 4
+gragas MT 950 50 0.55 45 30 80 1
+illaoi MT 950 50 0.65 45 30 90 1
+jax MF 750 15 0.75 50 0 30 1
+karthus MC 550 30 0.75 30 10 50 4
+lucian AC 550 30 0.75 30 0 20 4
+lulu MC 550 35 0.75 30 0 40 4
+lux MC 550 30 0.75 30 0 40 4
+nasus MT 950 50 0.6 45 25 75 1
+qiyana AF 750 45 0.8 40 0 40 1
+renata MC 550 30 0.75 30 0 45 4
+renekton AT 950 50 0.65 40 60 110 1
+samira AC 550 42 0.75 30 0 55 4
+seraphine MC 700 30 0.75 30 0 50 4
+tristana AC 550 45 0.75 30 0 55 4
+amumu MT 1200 50 0.65 60 60 120 1
+bard MM 650 30 0.75 35 20 80 4
+braum MT 1100 55 0.6 50 75 135 1
+briar AA 850 50 0.8 45 0 30 1
+draven AC 650 45 0.75 35 0 60 4
+ekko MT 1100 50 0.65 50 30 120 1
+evelynn MF 850 30 0.8 50 0 40 1
+galio MT 1100 50 0.65 50 50 120 1
+ksante AT 1100 50 0.65 50 70 140 1
+kaisa AM 650 30 0.75 35 0 30 5
+malzahar MC 800 35 0.8 35 0 55 4
+senna AC 650 55 0.75 35 0 20 4
+swain MT 1100 40 0.6 50 70 120 1
+syndra MC 650 30 0.75 35 0 30 4
+tibbers AT - 50 0.65 50 40 100 1
+viego AF 850 55 0.8 55 0 40 1
+ahri MC 850 30 0.8 40 0 30 4
+alistar MT 1400 60 0.65 60 70 155 1
+alune MC 800 30 0.75 40 20 65 4
+aurora MC 850 35 0.75 40 0 60 4
+garen AT 1300 60 0.65 70 30 100 1
+graves AF 1100 85 0.6 60 0 30 2
+jhin AS 804 30 0.84 44 4 4 5
+jinx AM 850 55 0.8 40 30 90 4
+kayle MM 850 10 0.8 40 0 50 4
+leona MT 1300 60 0.65 60 60 115 1
+locke MA - 10 0.9 65 0 25 1
+mel MC 850 30 0.8 40 0 40 4
+shyvana MT - 55 0.65 60 40 100 1
+thresh MT 1200 50 0.6 60 40 100 1
+vayne AM 850 62 0.8 40 0 50 5
+wukong AT 1350 60 0.65 65 40 100 1
+xayah AC 850 55 0.8 40 0 60 4
+yasuo AF 1100 60 0.85 65 0 30 1
+yone AF 1150 58 0.85 70 0 50 1
+yorick MT 1300 65 0.6 60 50 100 1
+yuumi MC 850 30 0.8 40 0 20 4
+zac MT 1300 65 0.6 60 60 110 1
+akali_kda AA
+akali_td MF
+aphelios AM 900 60 0.8 45 40 180 5
+mundo MT 1300 80 0.6 60 20 80 1
+gwen MF 1200 10 0.8 60 0 100 2
+janna MC 900 35 0.85 45 0 45 4
+leesin AF 1200 60 0.85 70 0 50 1
+mf AC 900 80 0.8 45 0 50 4
+mordekaiser MF 1200 75 0.5 65 0 60 1
+nidalee MF 1200 50 0.8 65 20 45 6
+nunu MS
+pyke AF 1200 70 0.85 65 0 30 1
+rell MT 1400 50 0.7 65 40 100 1
+taliyah MC 950 30 0.8 50 0 40 4
+teemo MC 900 55 0.8 45 0 100 4
+tf MM 900 30 0.8 45 0 50 4
+vi AF 1200 80 0.9 65 0 50 1
+vladimir MF 1150 40 0.75 60 0 40 2
+zeri AC 900 60 0.8 45 0 150 4
+baron AF 2500 140 0.55 80 80 120 2
+rakan MA 1450 65 0.9 80 0 55 2
+smeech AS 1300 70 0.9 65 0 4 1
+sona MS - - 0.8 50 0 220 10`;
+// 自带功能，取两份来源的并集：st 眩晕 ku 击飞 ta 嘲讽 pu 拉拽 sl 减速 bu 灼烧 wo 重伤 su 破甲 sh 破魔 he 治疗 sd 护盾
+const FXS={elise:'st he',kobuko:'he',lillia:'he',olaf:'he',sett:'he',taric:'sd',varus:'sl',
+ annie:'bu wo sd',gragas:'he',illaoi:'he',jax:'he',nasus:'he',qiyana:'he',
+ amumu:'st he',bard:'st',braum:'st sd',briar:'he',ekko:'he',galio:'st sd',ksante:'st ta sd',malzahar:'sh',swain:'he',syndra:'he',tibbers:'sd',
+ alistar:'ku he',garen:'he',leona:'sh sd',shyvana:'sd',thresh:'he',wukong:'su sh he',xayah:'su',yasuo:'ku',yone:'ku',yorick:'sl he',yuumi:'sh',zac:'ku he',
+ mundo:'he',janna:'ku',leesin:'ku',mordekaiser:'pu he',nidalee:'he',nunu:'he',rell:'he sd',taliyah:'ku',tf:'bu wo',vi:'he sd',vladimir:'he',
+ baron:'ku',rakan:'ku',sona:'st sd'};
+const EN={st:'眩晕',ku:'击飞',ta:'嘲讽',pu:'拉拽',sl:'减速',bu:'灼烧',wo:'重伤',su:'破甲',sh:'破魔',he:'治疗',sd:'护盾'};
+const FN=[{id:'cc',n:'控制',e:['st','ku','ta','pu']},{id:'sl',n:'减速',e:['sl']},{id:'bu',n:'灼烧',e:['bu']},{id:'wo',n:'重伤',e:['wo']},
+ {id:'su',n:'破甲',e:['su']},{id:'sh',n:'破魔',e:['sh']},{id:'he',n:'治疗',e:['he']},{id:'sd',n:'护盾',e:['sd']}];
+const FNI={};FN.forEach(f=>{FNI[f.id]=f});
+const DT={A:'物理',M:'魔法',H:'混合'},CL={T:'坦克',C:'施法者',M:'射手',F:'战士',A:'刺客',S:'特殊'};
+(function(){const SM={},num=x=>x===undefined||x==='-'?null:+x;
+  ST.trim().split('\n').forEach(l=>{const a=l.trim().split(/\s+/);SM[a[0]]=a});
+  H.forEach(h=>{const a=SM[h.id]||[];h.r=a[1]||'HS';h.hp=num(a[2]);h.ad=num(a[3]);h.as=num(a[4]);h.ar=num(a[5]);h.ms=num(a[6]);h.mm=num(a[7]);h.rg=num(a[8]);
+    h.fx=(FXS[h.id]||'').split(' ').filter(Boolean)})})();
+const BANDS=['heart','ionic','kda','penta','td'];
+const TIER=TA.map(t=>{const a=new Uint8Array(48);for(let c=0;c<48;c++){let k=0;for(const b of t.bp)if(c>=b)k++;a[c]=k}return a});
+
+function tally(board,band){
+  const cnt=new Uint8Array(NT),mem=new Uint8Array(NT);
+  for(const u of board){const h=HI[u.id];
+    for(const t of h.ti){mem[t]++;cnt[t]+=TA[t].stars?u.star:1}
+    if(h.id==='sona'&&band){const t=TI[band];mem[t]++;cnt[t]+=TA[t].stars?u.star:1}}
+  return {cnt,mem};
+}
+function activeList(board,band){
+  const {cnt}=tally(board,band),out=[];
+  for(let t=0;t<NT;t++){const c=cnt[t];if(!c)continue;const tr=TA[t];out.push({tr,c,tier:TIER[t][c]})}
+  return out;
+}
+function tierLv(tr,tier){const T=tr.bp.length;if(!tier)return -1;if(T===1)return 2;if(tier===T)return T>=4?3:2;return Math.min(tier-1,2)}
+
+/*CORE-END*/
+
+/* ---------- 羁绊说明 ----------
+   取自云顶大数据（datatft）S19 羁绊页，2026-12-02 抓取；那边是金铲铲之战的叫法，本页的羁绊名和棋子名也按这个叫法（2026-12-04 核对）。
+   d：总说明；t：各档效果，与 TR 里的档位一一对应；x：额外条目 [标签, 文字]（如棱彩档）；miss：来源缺少各档数值。
+   {ad} 这类记号会显示成属性小图标（图标文件在 ic/ 目录）。 */
+const TD={
+ beach:{d:'获得可放置的乐器，能够强化邻格的友军。被强化的友军每3秒回复2%生命值。\n被强化的【海之歌】弈子获得攻击速度且每3秒回复法力值。',t:[],miss:1},
+ classical:{d:'【古典乐】弈子会通过独特的方式使敌人陷入【沉醉】。他们获得伤害增幅，敌人每陷入【沉醉】6秒，该加成还会提升1%。',
+  t:['伤害增幅8%；陷入【沉醉】的敌人造成的伤害降低10%。','伤害增幅20%；陷入【沉醉】的敌人在阵亡时抛出【玫瑰】，治疗1个【古典乐】弈子10%{hp}生命值。','伤害增幅35%；陷入【沉醉】的敌人在阵亡时有15%几率加入到你的备战席。']},
+ edm:{d:'',t:['【电子舞曲】技能变得更硬核、更强劲、更快速、更有力。']},
+ gufeng:{d:'【国风】弈子获得各种属性，且会基于你的玩家等级提升。',
+  t:['每级：2% {ad}{ap}，以及2 {armor}{mr}。','以及每级：2% {hp}。','在2份【绘卷】中选择1份，【绘卷】能够由【国风】弈子携带。其中1份【绘卷】会开辟通往11级的艰苦卓绝之路。']},
+ heart:{d:'每个【心之钢】成员为你的队伍提供一项加成：\n【瑟提】75{hp}　【凯隐】7%{ad}　【伊泽瑞尔】10%{crit}\n【奎桑提】8{armor}{mr}　【拉露恩】7%{ap}　【永恩】5%{sv}\n【厄斐琉斯】6%{as}　【纹章】3%{dr}　【娑娜】治疗量/护盾值提升5%',
+  t:['【心之钢】成员为你的队伍提供加成。','选择1个【本命】，升级其技能。','选择第2个【本命】。','【心之钢】弈子额外获得120%已激活的【心之钢】加成。'],x:[['棱彩','准备好——【心之钢】大势回归！']]},
+ hyper:{d:'【高能流行】弈子获得生命值和攻击速度。玩家对战结束时，每个【高能流行】弈子根据星级生成3/6/12/40【热度】，每次参与击杀额外获得1【热度】。\n每达到一个新的【热度】等级，就会获得特殊奖励。羁绊层级越高，获得的【热度】越多。',
+  t:['100{hp}，10%{as}','150{hp}，15%{as}，1.5倍【热度】','200{hp}，20%{as}，2.5倍【热度】','350{hp}，33%{as}，3倍【热度】']},
+ ill:{d:'打开【大触打击乐混音台】以分配分贝。【大触打击乐】弈子会基于你的混音获得不同属性。你的队伍获得50%混音加成。',
+  t:['10分贝','15分贝','18分贝；混音加成提升65%。']},
+ ionic:{d:'粉丝们为【离子火花】成员热情应援，每过4秒会送上【礼物】。【离子火花】成员获得生命值。',
+  t:['100{hp}；可以回复2%生命值和提供7%{as}的【信封】','225{hp}；可以提供22%{ad}或22%{ap}的【专属礼物】','400{hp}；每过2场玩家对战，就会获得金币和1个消耗品！','粉丝们冲上舞台！']},
+ jazz:{d:'每拥有1个处于激活状态的羁绊（唯一羁绊除外），你的队伍就会获得额外生命值和伤害增幅。',
+  t:['每个羁绊：1% {hp}，伤害增幅1%','每个羁绊：1.5% {hp}，伤害增幅1.5%','每个羁绊：2% {hp}，伤害增幅1.75%']},
+ kda:{d:'【K/DA】弈子会基于其总星级发布新歌。在战斗开始时以及8秒后，【K/DA】弈子从每首歌中获得强化。',
+  t:['《POP/STARS》：施放技能所消耗的法力值降低10%。','《DRUM GO DUM》：12% {hp}护盾值，持续8秒。','《VILLAIN》：在8秒内衰减的45% {as}。','《I\'LL SHOW YOU》：之前的所有效果提升1.25倍。','《登场(WATCH ME)》：晕眩所有敌人0.8秒。','《燃(FIRESTARTER)》：敌人在8秒内受到相当于8%最大生命值的魔法伤害。','《女孩儿(GIRLS)》：【K/DA】成员跃升至4星。']},
+ penta:{d:'【五杀乐队】成员获得物理加成和法术加成。\n生命值最先低于10%的少量敌人会被处决，并在原地召唤1个己方【恶鬼】。',
+  t:['15% {ad}{ap}，处决2个敌人','30% {ad}{ap}，处决3个敌人','35% {ad}{ap}，处决4个敌人；第一个阵亡的敌人转而在原地召唤【铁娘子】。'],x:[['棱彩','35% {ad}{ap}。开始狂舞！']]},
+ rnb:{d:'',t:['己方弈子沉浸在R&B（节奏布鲁斯）的歌声之中，你的队伍受到的技能伤害减少6%。','你最强大的那个【梅尔】和【芮尔】会将彼此灵魂相连。【梅尔】受到伤害的70%会转移给【芮尔】。【芮尔】治疗相当于【梅尔】25%造成伤害的生命值。']},
+ rock:{d:'【地狱偶像】的强度会基于你的【摇滚恶魔】弈子总星级提升。',
+  t:['召唤【地狱偶像】。','他会治疗相当于【摇滚恶魔】弈子10%造成伤害的生命值。','施放技能时，他会向最大的敌群发射一道巨型冲击波！','他每存活3秒，就会向附近的敌人射出2道飞弹，造成相当于【摇滚恶魔】弈子18%造成伤害的魔法伤害。']},
+ td:{d:'【真实伤害】会根据处于A面还是B面改变效果。两面均提供【珠光贵气】。每过4个回合，你就可以选择是将【珠光贵气】兑换为奖励，还是继续打榜累积。\n处于A面时，胜利可赚取【珠光贵气】；处于B面时，失败可赚取更多【珠光贵气】。',
+  t:['A面：成员造成18%额外真实伤害；每次击杀获得4【珠光贵气】，赢得对战再+20。\nB面：失败后获得「20＋4×B面连败数」的【珠光贵气】；如果胜利，失去20%【珠光贵气】。','A面：30%额外真实伤害；每次击杀获得4【珠光贵气】，赢得对战再+20。\nB面：每回合战斗结束后，治疗2玩家生命值，并获得2经验值。'],
+  x:[['棱彩 A','67%额外真实伤害；每次击杀获得10【珠光贵气】，赢得对战再+30。《以我之名(KNOW MY NAME)》响起：成员造成99%额外真实伤害，并赚取2倍【珠光贵气】。'],['棱彩 B','每回合战斗结束后，治疗2玩家生命值，并获得2经验值。《巨人(GIANTS)》响起：成员造成99%额外真实伤害，且在击杀时掉落金币。']]},
+ arc:{d:'你的队伍获得法术加成，【法师】获得更多。',t:['全队12%{ap}，【法师】25%{ap}','全队18%{ap}，【法师】50%{ap}','全队30%{ap}，【法师】75%{ap}']},
+ body:{d:'当至少有1个【护卫】还存活时，你的队伍获得15护甲和魔法抗性。【护卫】获得更多。',t:['【护卫】额外获得22{armor}{mr}','【护卫】额外获得55{armor}{mr}','【护卫】额外获得105{armor}{mr}']},
+ choreo:{d:'战斗开始时，位于前2排的友军获得护盾值，其他友军获得伤害增幅。【编舞师】获得2倍该加成。',t:['150护盾值；伤害增幅6%','225护盾值；伤害增幅9%','375护盾值；伤害增幅13%','550护盾值；伤害增幅18%']},
+ encore:{d:'当【安可】弈子通过其技能发射飞弹时，他们还会以削弱后的效能，再额外发射1枚飞弹。',t:['25%效能','50%效能']},
+ front:{d:'你的队伍获得100生命值，【主唱】获得更多。当他们在战斗中首次施放技能后，该加成还会提升。',t:['15%{hp}，施放技能后提升至25%{hp}','22%{hp}，施放技能后提升至40%{hp}','35%{hp}，施放技能后提升至60%{hp}']},
+ hit:{d:'【音乐制作人】都是杰出的C位。【音乐制作人】获得12%物理加成。携带最多装备的【音乐制作人】会变为【金曲制作人】，获得更多物理加成。',t:['1个【金曲制作人】，20%{ad}','2个【金曲制作人】，40%{ad}']},
+ jug:{d:'【主宰】获得伤害减免，且基于其已损失生命值而提升。',t:['18%{dr}至25%{dr}','28%{dr}至35%{dr}','35%{dr}至48%{dr}']},
+ mgr:{d:'获得1个【聚光灯格】。位于该格内的友军，在战斗开始时以及每过5秒会获得加成。',t:['6%{ad}{ap}物理加成和法术加成','以及8法力值','以及他们还会掉落1金币！']},
+ prod:{d:'你的队伍获得1法力回复，【天才】获得更多。',t:['2{manaregen}','3{manaregen}','5{manaregen}','6{manaregen}；生命值最低的友军治疗自身生命值，治疗量相当于【天才】造成的技能伤害的10%。']},
+ ren:{d:'【非主流】获得技能暴击、暴击几率和暴击伤害。',t:['暴击几率15%，暴击伤害12%','暴击几率20%，暴击伤害16%','暴击几率25%，暴击伤害20%','暴击几率35%，暴击伤害22%；此外，【非主流】获得10%伤害减免。']},
+ slay:{d:'【舞者】获得攻击速度和全能吸血，这些加成基于其已损失生命值，至多提升至100%。',t:['20%{as}，全能吸血8%','35%{as}，全能吸血10%','55%{as}，全能吸血12%']},
+ swift:{d:'你的队伍获得10%攻击速度。\n【迅击鼓手】每2秒还会再获得1层攻击速度，至多获得5层。',t:['每层5%{as}','每层8%{as}','每层15%{as}','每层22%{as}']},
+ trick:{d:'【花式射手】的攻击和技能会弹射。每次弹射会造成相当于一部分前一次伤害的弹射伤害。',t:['1次弹射；造成前一次伤害的22%','1次弹射；造成前一次伤害的30%','2次弹射；造成前一次伤害的30%']}
+};
+const ICN={ad:'物理加成',ap:'法术加成',armor:'护甲',mr:'魔抗',hp:'生命值',as:'攻击速度',crit:'暴击几率',sv:'全能吸血',dr:'伤害减免',manaregen:'法力回复'};
+const tdText=s=>s.replace(/\{(\w+)\}/g,(m,k)=>ICN[k]?`<img class="sti" src="ic/${k}.png" alt="${ICN[k]}" title="${ICN[k]}">`:'').replace(/\n/g,'<br>');
+// 弹窗里的羁绊说明：已达到的档位深色，下一档粉色描边，其余灰色
+function traitDesc(t,c){
+  const T=TD[t.id];if(!T)return '';
+  const tier=TIER[t.i][c];
+  const rows=T.t.map((x,j)=>`<li class="${j<tier?'on':j===tier?'nx':''}"><i class="tdn">${t.bp[j]}${t.stars?'★':''}</i><span>${tdText(x)}</span></li>`).join('')+
+    (T.x||[]).map(([k,x])=>`<li><i class="tdn">${k}</i><span>${tdText(x)}</span></li>`).join('');
+  return `<div class="tdesc">${T.d?`<p>${tdText(T.d)}</p>`:''}${rows?`<ul class="tdl">${rows}</ul>`:''}${T.miss?`<p class="muted small">来源没有给出各档（${t.bp.join('/')}）的具体数值。</p>`:''}</div>`;
+}
+
+
+/* ---------- 推荐阵容 ----------
+   取自金铲铲之战官网「阵容攻略」（jcc.qq.com/#/lineup），2026-12-03 抓取，按官网顺序。只取阵容构成，不含攻略文字。
+   q：强度；g：1 新手推荐 / 2 高手进阶 / 3 趣味娱乐；a：作者；sb：娑娜加盟的乐队。
+   b：成型站位 [棋子, 位置（十位是行 1-4，1 为前排；个位是列 1-7）, 建议星级, 装备]；lv：按等级的过渡阵容 [等级, 棋子]。 */
+const EQ={2001:'无尽之刃',
+ 2003:'海克斯科技枪刃',
+ 2004:'朔极之矛',
+ 2005:'夜之锋刃',
+ 2006:'汲取剑',
+ 2007:'斯特拉克的挑战护手',
+ 2009:'红霸符',
+ 2010:'鬼索的狂暴之刃',
+ 2011:'虚空之杖',
+ 2012:'泰坦的坚决',
+ 2013:'海妖之怒',
+ 2014:'纳什之牙',
+ 2016:'班克斯的魔法帽',
+ 2017:'大天使之杖',
+ 2018:'冕卫',
+ 2019:'离子火花',
+ 2020:'莫雷洛秘典',
+ 2022:'蓝霸符',
+ 2023:'圣盾使的誓约',
+ 2024:'适应性头盔',
+ 2025:'振奋盔甲',
+ 2028:'石像鬼石板甲',
+ 2029:'日炎斗篷',
+ 2032:'薄暮法袍',
+ 2034:'狂徒铠甲',
+ 2036:'金铲铲冠冕',
+ 2037:'最后的轻语',
+ 2038:'珠光护手',
+ 2039:'正义之手',
+ 2042:'强袭者的链枷',
+ 2044:'秘法手套',
+ 2045:'锐利之刃',
+ 9475:'异兽绘卷',
+ 41920:'非主流纹章'};
+const RC=[
+ {id:'5013',n:'爵士拼多多-金克丝',q:'S',g:2,a:'林小北Lindo',
+  b:[['galio',12,2,[]],['annie',13,2,[]],['braum',14,2,[]],['shyvana',15,3,[2028,2025,2034]],['lucian',41,2,[]],['yuumi',43,3,[]],['mel',45,2,[2020,2011,2022]],['smeech',46,2,[2007,2006,2005]],['jinx',47,3,[2010,2001,2037]]],
+  lv:[[6,'elise annie sett yunara ziggs'],[8,'galio annie braum shyvana lucian yuumi mel jinx']]},
+ {id:'5021',n:'五杀天使-凯尔',q:'S',g:2,a:'掌盟阵容推荐小助手',
+  b:[['yorick',13,3,[2028,2025,2034]],['olaf',14,2,[]],['swain',15,2,[2029,2019]],['mordekaiser',22,2,[2012,2010,2006]],['locke',37,2,[2044]],['kayle',41,3,[2010,2038,2003]],['karthus',42,2,[]],['viego',45,2,[]],['gnar',47,2,[]]],
+  lv:[[6,'olaf gragas sett galio gnar karthus'],[8,'yorick viego swain sett kayle locke olaf karthus']]},
+ {id:'5002',n:'爵士九五',q:'S',g:2,a:'兔小铲',
+  b:[['leona',11,2,[]],['jax',12,2,[]],['gragas',13,2,[]],['vi',14,2,[2044]],['galio',15,2,[]],['mundo',16,2,[2028,2029,2034]],['nunu',21,2,[]],['smeech',37,2,[2006,2012,2007]],['zeri',47,3,[2001,2004,2037]]],
+  lv:[[6,'sett kayn elise ezreal'],[8,'ksante gragas galio jax swain vi mel bard']]},
+ {id:'5005',n:'非主流男枪-格雷福斯',q:'S',g:2,a:'兔小铲',
+  b:[['zac',13,3,[2028,2029,2034]],['yorick',14,2,[]],['olaf',17,2,[]],['pyke',22,2,[2005,2039,2007]],['graves',33,3,[2005,2037,2039]],['taric',34,2,[]],['aurora',41,2,[]],['vayne',42,3,[41920,2010,2013]],['samira',47,2,[]]],
+  lv:[[6,'taric olaf camille kayn varus'],[8,'zac olaf taric graves pyke samira vayne']]},
+ {id:'5024',n:'闭环主宰男枪-格雷福斯',q:'S',g:2,a:'兔小铲',
+  b:[['yorick',13,2,[]],['zac',14,3,[2028,2029,2034]],['graves',22,3,[2005,2037,2039]],['taric',24,2,[]],['locke',33,2,[2044]],['pyke',34,2,[2005,2039,2007]],['kayle',41,2,[2010]],['zeri',42,2,[2044]],['olaf',47,2,[]]],
+  lv:[[6,'taric olaf camille kayn varus'],[8,'zac yorick graves taric pyke locke kayle olaf']]},
+ {id:'5010',n:'爵士拼多多-天使凯尔',q:'S',g:1,a:'兔铲铲之战',
+  b:[['smeech',11,2,[2044]],['yorick',12,2,[2028,2025,2034]],['pyke',13,2,[2044]],['swain',14,2,[2019,2029]],['olaf',15,2,[]],['galio',17,2,[]],['kayle',41,3,[2010,2003,2016]],['mel',44,2,[]],['bard',47,2,[]]],
+  lv:[[6,'olaf taric gnar'],[8,'olaf viego annie gnar karthus samira']]},
+ {id:'5014',n:'舞者佛耶戈',q:'S',g:1,a:'掌盟阵容推荐小助手',
+  b:[['amumu',14,3,[2028,2025,2034]],['garen',32,2,[2029,2032]],['viego',41,3,[2005,2001,2039]],['briar',42,3,[2006,2012,2007]],['yone',43,2,[2044]],['kayn',44,2,[]],['camille',45,2,[]],['katarina',46,2,[]],['renata',47,2,[]]],
+  lv:[[6,'amumu viego kayn katarina camille'],[8,'amumu viego briar camille kayn katarina yone']]},
+ {id:'5015',n:'爵士拼多多-阿罗拉牛',q:'S',g:2,a:'掌盟阵容推荐小助手',
+  b:[['swain',11,2,[]],['locke',12,3,[2044]],['galio',14,2,[]],['pyke',15,2,[2044]],['alistar',16,3,[2028,2034,2025]],['bard',41,2,[]],['mel',44,2,[2022,2011,2020]],['smeech',46,2,[2044]],['aurora',47,3,[2014,2038,2014]]],
+  lv:[[6,'annie gragas elise lux karthus'],[8,'galio swain locke pyke alistar bard mel aurora']]},
+ {id:'5008',n:'国风九五',q:'S',g:2,a:'金铲铲葡葡萄',
+  b:[['leesin',11,2,[2044]],['ksante',12,2,[]],['mundo',13,2,[]],['leona',14,2,[]],['wukong',15,3,[2028,2025,2034]],['xayah',41,3,[2001,2037,9475]],['aphelios',43,2,[2044]],['alune',45,2,[]],['janna',47,2,[2004,2020,9475]]],
+  lv:[[6,'sett ksante galio ezreal lucian'],[8,'galio ksante ekko xayah alune ezreal lucian']]},
+ {id:'4988',n:'护卫烈娜塔',q:'S',g:1,a:'公众号北派解说',
+  b:[['lillia',11,2,[]],['ksante',12,2,[]],['nasus',13,3,[2012,2018,2034]],['leona',14,2,[2029,2019]],['tibbers',15,2,[]],['garen',16,2,[]],['vi',27,2,[2044]],['jax',31,3,[2004,2012,2006]],['renata',41,3,[2017,2003,2022]]],
+  lv:[[6,'nasus lillia ksante jax syndra renata'],[8,'nasus leona ksante tibbers lillia garen jax renata']]},
+ {id:'4991',n:'高能萨勒芬妮',q:'S',g:1,a:'兔铲铲之战',
+  b:[['kobuko',14,3,[2028,2034,2025]],['alistar',22,2,[2029,2023]],['swain',23,2,[]],['garen',24,2,[]],['ziggs',41,3,[2010,2004,2038]],['seraphine',42,3,[2004,2038,2016]],['tristana',44,2,[2044]],['lulu',46,2,[2044]],['teemo',47,2,[]]],
+  lv:[[6,'kobuko ziggs seraphine lulu tristana'],[8,'kobuko swain ziggs seraphine tristana lulu teemo']]},
+ {id:'4995',n:'古典拼多多-烬',q:'S',g:2,a:'兔小铲',
+  b:[['ksante',12,2,[]],['nasus',13,2,[]],['galio',14,2,[]],['thresh',15,3,[2018,2028,2034]],['vladimir',36,2,[2022,2038,2039]],['smeech',37,2,[2006,2012,2007]],['mel',41,3,[]],['lucian',46,2,[]],['jhin',47,3,[2001,2045,2037]]],
+  lv:[[6,'ksante nasus lucian ezreal samira'],[8,'galio ksante nasus thresh vladimir mel lucian jhin']]},
+ {id:'4989',n:'心之钢-厄斐琉斯',q:'S',g:2,a:'公众号北派解说',
+  b:[['sett',12,2,[]],['kayn',13,2,[]],['leona',14,2,[]],['nunu',15,2,[2044]],['ksante',16,3,[2028,2034,2032]],['yone',37,2,[2007,2006,2005]],['ezreal',41,2,[]],['alune',46,2,[2022,2020,2011]],['aphelios',47,2,[2010,2001,2013]]],
+  lv:[[6,'galio sett ksante lucian ezreal'],[8,'sett kayn leona ksante yone ezreal alune aphelios']]},
+ {id:'4992',n:'天才蚂蚱-玛尔扎哈',q:'S',g:1,a:'金铲铲葡葡萄',
+  b:[['ekko',14,3,[2018,2028,2024]],['braum',33,2,[]],['baron',34,2,[2022,2039,2001]],['mundo',35,2,[2029]],['lux',41,2,[]],['neeko',45,2,[]],['alune',46,2,[]],['malzahar',47,3,[2016,2038,2024]]],
+  lv:[[6,'annie swain lillia lux elise'],[8,'ekko alistar braum lux alune neeko malzahar']]},
+ {id:'4994',n:'安可伊泽瑞尔',q:'S',g:1,a:'掌盟阵容推荐小助手',
+  b:[['ksante',12,2,[]],['sett',13,2,[]],['galio',14,2,[2029]],['nasus',15,3,[2028,2034,2018]],['yuumi',41,2,[]],['jhin',45,2,[]],['lucian',46,3,[2004,2001,2037]],['ezreal',47,3,[2022,2001,2045]]],
+  lv:[[6,'nasus galio sett ksante ezreal lucian']]},
+ {id:'5016',n:'爵士编舞师-阿狸',q:'S',g:1,a:'一枝与棋',
+  b:[['galio',11,2,[]],['viego',12,2,[]],['swain',13,2,[]],['ksante',14,2,[]],['leona',15,2,[2044]],['garen',16,2,[2028,2025,2034]],['mel',45,2,[2011,2020,2022]],['smeech',46,2,[2044]],['ahri',47,3,[2022,2038,2003]]],
+  lv:[[6,'ksante sett lillia swain karthus'],[8,'olaf camille braum viego illaoi swain karthus']]},
+ {id:'5028',n:'合奏十七',q:'S',g:2,a:'掌盟阵容推荐小助手',sb:'heart',
+  b:[['ksante',12,2,[]],['leona',13,2,[]],['rakan',14,2,[2019,2029,2023]],['smeech',15,2,[2044]],['mundo',16,2,[2025,2034,2028]],['galio',21,2,[]],['kayn',33,2,[2036]],['nunu',36,2,[2044]],['zeri',41,2,[2004,2037,2001]],['bard',44,2,[]],['sona',47,3,[2022,2024,2010]]],
+  lv:[[6,'annie galio swain lucian ezreal'],[8,'vi mundo leona galio swain jax kayn mel bard']]},
+ {id:'5017',n:'花射主宰-卡莎',q:'S',g:1,a:'掌盟阵容推荐小助手',
+  b:[['gragas',12,2,[]],['olaf',13,2,[]],['yorick',14,2,[]],['braum',15,3,[2028,2034,2025]],['gnar',41,2,[]],['tf',45,2,[2009]],['draven',46,3,[2001,2004,2037]],['kaisa',47,3,[2010,2013,2045]]],
+  lv:[[6,'braum olaf draven gnar karthus']]},
+ {id:'5019',n:'迅击双C-艾希/贾克斯',q:'A',g:2,a:'掌盟阵容推荐小助手',
+  b:[['tibbers',12,2,[]],['elise',13,2,[]],['annie',14,2,[2029,2032]],['renekton',15,3,[2028,2034,2025]],['jax',36,3,[2006,2012,2004]],['zoe',41,2,[]],['seraphine',45,2,[2022,2038]],['vi',46,2,[2044]],['ashe',47,3,[2010,2013,2045]]],
+  lv:[[6,'renekton elise jax ashe seraphine zoe'],[8,'renekton annie tibbers elise jax ashe seraphine zoe']]},
+ {id:'5020',n:'法师梅尔',q:'A',g:1,a:'掌盟阵容推荐小助手',
+  b:[['yorick',13,3,[2034,2025,2028]],['rell',14,2,[2023,2019,2034]],['annie',15,2,[]],['swain',16,2,[]],['olaf',17,2,[]],['vladimir',22,2,[2038,2039,2022]],['mel',41,3,[2022,2038,2020]],['karthus',42,2,[]],['zoe',47,2,[]]],
+  lv:[[6,'swain olaf sett karthus gnar'],[8,'yorick annie swain vladimir olaf mel karthus zoe']]},
+ {id:'5011',n:'真实伤害-亚索',q:'A',g:2,a:'兔铲铲之战',
+  b:[['mundo',13,2,[2028,2025,2034]],['ekko',14,2,[]],['leona',15,2,[]],['yasuo',31,3,[2001,2039,2005]],['akali_td',32,2,[]],['kennen',36,2,[]],['yone',37,2,[]],['mf',41,2,[]],['senna',47,2,[]]],
+  lv:[[6,'ekko qiyana kennen'],[8,'ekko lillia qiyana kennen evelynn samira']]},
+ {id:'4983',n:'摇滚恶魔-薇恩',q:'A',g:1,a:'公众号北派解说',
+  b:[['olaf',12,2,[]],['camille',13,2,[]],['swain',14,2,[]],['locke',15,2,[2044]],['yorick',16,3,[2029,2032,2019]],['pyke',26,2,[2001,2007,2039]],['varus',41,2,[]],['tf',46,2,[]],['vayne',47,3,[2010,2013,2045]]],
+  lv:[[6,'olaf camille swain viego karthus'],[8,'olaf swain camille locke yorick pyke varus vayne']]},
+ {id:'5022',n:'狂斧渐强音-奥拉夫专属',q:'A',g:1,a:'公众号北派解说',
+  b:[['annie',14,3,[2018,2025,2028]],['zac',21,2,[]],['yorick',22,2,[]],['vi',31,2,[2044]],['graves',33,2,[]],['taric',35,2,[]],['olaf',41,3,[2010,2013,2003]],['karthus',42,3,[2022,2016,2038]]],
+  lv:[[6,'annie taric gragas olaf'],[8,'annie taric yorick braum zac olaf karthus']]},
+ {id:'5009',n:'海之歌男枪-格雷福斯',q:'A',g:1,a:'酥鱼Suyu',
+  b:[['zac',14,2,[2028,2025,2034]],['graves',31,3,[2006,2012,2007]],['illaoi',33,2,[2032]],['taric',34,2,[]],['renekton',35,2,[]],['taliyah',41,2,[2004,2038,2016]],['yuumi',42,2,[2011,2020]],['syndra',46,2,[]],['zoe',47,2,[]]],
+  lv:[[6,'annie renekton sett zoe'],[8,'zac graves pyke taric renekton taliyah syndra zoe']]},
+ {id:'4996',n:'离子火花-金克丝',q:'A',g:1,a:'金铲铲葡葡萄',
+  b:[['tibbers',14,2,[]],['shyvana',15,3,[2028,2018,2034]],['elise',23,2,[]],['gwen',24,2,[2011,2038,2006]],['annie',25,2,[]],['aurora',35,3,[2022,2038,2020]],['mf',41,2,[]],['jinx',47,3,[2010,2001,2037]]],
+  lv:[[6,'elise annie jax briar lux yunara'],[8,'tibbers elise annie shyvana briar aurora jinx']]},
+ {id:'5000',n:'KDA双C-阿狸/阿卡丽',q:'A',g:1,a:'兔小铲',
+  b:[['lillia',11,2,[]],['gragas',12,2,[]],['garen',14,2,[]],['leona',15,3,[2034,2028,2018]],['akali_kda',37,2,[2009,2005,2006]],['kaisa',41,2,[]],['neeko',44,2,[]],['evelynn',46,3,[2044]],['ahri',47,3,[2014,2038,2011]]],
+  lv:[[6,'gragas kennen lillia neeko'],[8,'lillia gragas leona akali_kda kaisa neeko evelynn ahri']]},
+ {id:'5027',n:'蜘蛛齿痕-伊利丝专属',q:'A',g:2,a:'金铲铲葡葡萄',
+  b:[['annie',13,2,[]],['tibbers',14,2,[]],['swain',15,2,[]],['shyvana',16,2,[2034,2029,2019]],['elise',17,3,[2017,2006,2012]],['gwen',26,2,[]],['nunu',41,2,[]],['aurora',45,2,[]],['jinx',47,2,[2037,2010,2001]]],
+  lv:[[6,'annie swain elise briar yunara lux'],[8,'tibbers elise annie shyvana briar aurora jinx']]},
+ {id:'5029',n:'开门佐伊',q:'A',g:1,a:'掌盟阵容推荐小助手',
+  b:[['swain',11,3,[2028,2034,2025]],['annie',17,3,[2028,2034,2025]],['vladimir',31,2,[2044]],['zoe',41,3,[2014,2038,2014]],['mel',42,2,[2022,2020,2011]],['taric',43,2,[]],['renekton',46,2,[]],['karthus',47,2,[]]],
+  lv:[[6,'swain annie renekton zoe karthus taric']]},
+ {id:'5030',n:'爆梗重拳-瑟提专属',q:'A',g:2,a:'掌盟阵容推荐小助手',
+  b:[['leona',13,2,[]],['sett',14,3,[2001,2012,2039]],['ksante',15,3,[2028,2034,2032]],['kayn',31,2,[]],['nunu',32,2,[2044]],['yone',37,2,[2044]],['ezreal',41,2,[]],['aphelios',46,2,[2044]],['alune',47,2,[2022,2020,2038]]],
+  lv:[[6,'galio sett ksante lucian ezreal'],[8,'galio sett ksante yone ezreal kayn alune aphelios']]},
+ {id:'5006',n:'KDA女团',q:'A',g:1,a:'金铲铲葡葡萄',
+  b:[['evelynn',12,2,[]],['akali_kda',13,2,[2005,2001,2039]],['gragas',14,3,[2028,2034,2029]],['leona',15,2,[]],['lillia',16,3,[]],['neeko',41,3,[2004,2038,2042]],['ahri',42,2,[2011]],['kaisa',43,2,[]]],
+  lv:[[6,'kennen evelynn gragas lillia neeko'],[8,'lillia braum gragas ksante evelynn neeko kaisa']]},
+ {id:'5025',n:'他是光、他是电-凯南专属',q:'A',g:1,a:'掌盟阵容推荐小助手',
+  b:[['kennen',11,3,[2038,2019,2039]],['nasus',12,3,[2029,2034,2028]],['jax',13,3,[2006,2012,2004]],['ksante',14,2,[]],['ekko',15,2,[]],['lillia',16,2,[]],['leona',17,2,[2034,2028,2025]],['senna',41,2,[]],['zeri',47,2,[2004,2037,2010]]],
+  lv:[[6,'kennen nasus jax ksante qiyana senna'],[8,'kennen nasus ksante jax lillia leona ekko senna']]},
+ {id:'5032',n:'我又蹦又唱-莉莉娅专属',q:'A',g:1,a:'掌盟阵容推荐小助手',
+  b:[['ksante',11,2,[]],['nasus',12,2,[]],['leona',16,3,[2019,2029,2034]],['lillia',17,3,[2006,2017,2012]],['kennen',21,2,[]],['tibbers',27,2,[]],['evelynn',41,2,[]],['akali_kda',46,2,[2044]],['ahri',47,3,[2022,2017,2003]]],
+  lv:[[6,'lillia nasus kennen gragas ksante neeko'],[8,'leona nasus ksante lillia ahri kaisa neeko']]},
+ {id:'5033',n:'拼多多真伤塞纳',q:'S',g:2,a:'掌盟阵容推荐小助手',
+  b:[['ekko',14,3,[2028,2018,2034]],['kennen',23,2,[]],['jax',24,2,[]],['vi',31,2,[2044]],['smeech',32,2,[2044]],['senna',41,3,[2004,2001,2037]],['lucian',42,2,[]],['neeko',46,2,[]],['bard',47,2,[]]],
+  lv:[[6,'sett qiyana kennen galio senna lucian'],[8,'ekko kennen gragas jax senna lucian neeko bard']]},
+ {id:'5034',n:'救生员值班中-雷克顿专属',q:'A',g:2,a:'掌盟阵容推荐小助手',
+  b:[['zac',14,2,[2028,2025,2034]],['vi',21,2,[2044]],['galio',22,2,[2029]],['renekton',31,3,[2012,2006,2007]],['ksante',33,2,[]],['ashe',41,3,[2010,2037,2013]],['bard',42,2,[]],['jax',45,2,[]],['lucian',47,2,[]]],
+  lv:[[6,'ksante jax renekton ashe bard zoe'],[8,'zac vi galio renekton ksante ashe bard jax']]},
+ {id:'5036',n:'我看不到舞台-安妮专属',q:'A',g:1,a:'掌盟阵容推荐小助手',
+  b:[['tibbers',14,3,[2028,2034,2019]],['elise',21,2,[]],['shyvana',22,2,[2029]],['aurora',31,2,[]],['gwen',32,2,[2044]],['ksante',33,2,[]],['jinx',41,2,[2010,2037,2001]],['annie',42,3,[2022,2017,2003]],['mel',47,2,[]]],
+  lv:[[6,'swain elise briar annie lux yunara'],[8,'tibbers shyvana elise aurora gwen jinx annie']]},
+ {id:'5037',n:'KDA妮蔻',q:'S',g:2,a:'掌盟阵容推荐小助手',
+  b:[['gragas',13,3,[2028,2025,2034]],['lillia',14,3,[]],['ekko',15,2,[]],['leona',16,2,[]],['evelynn',27,2,[2044]],['akali_kda',31,2,[2044]],['neeko',41,3,[2004,2038,2042]],['seraphine',42,2,[2022,2011,2020]],['kaisa',47,2,[]]],
+  lv:[[6,'kennen lillia ekko gragas neeko senna'],[8,'lillia gragas leona evelynn akali_kda neeko seraphine kaisa']]}
+];
+const RCG=['','新手推荐','高手进阶','趣味娱乐'],RCI={};
+RC.forEach((r,i)=>{r.i=i;r.ids=[];r.b.forEach(x=>{if(!r.ids.includes(x[0]))r.ids.push(x[0])});
+  r.ids.sort((a,b)=>HI[a].c-HI[b].c||HI[a].i-HI[b].i);
+  r.board=r.ids.map(id=>({id,star:r.b.find(x=>x[0]===id)[2]}));
+  r.lv=r.lv.map(([l,s])=>[l,s.split(' ').sort((a,b)=>HI[a].c-HI[b].c||HI[a].i-HI[b].i)]);
+  const act=activeList(r.board,r.sb||null);
+  r.tr=act.filter(a=>(a.tr.k==='o'||a.tr.k==='c')&&a.tier).sort((a,b)=>tierLv(b.tr,b.tier)-tierLv(a.tr,a.tier)||b.c-a.c);
+  r.solo=act.filter(a=>a.tr.k==='s');
+  RCI[r.id]=r});
+
+/* ---------- UI ---------- */
+const $=s=>document.querySelector(s);
+const LS='jcc19-scan',MINE_MAX=30;
+let idSeq=0;const newId=()=>'m'+Date.now().toString(36)+(idSeq++).toString(36);
+const EXAMPLE=['gnar','olaf','karthus','viego','yorick','braum','taric','annie'];
+const S={level:8,board:EXAMPLE.map(id=>({id,star:2})),band:null,saved:[],example:true,sel:null,q:'',sort:{k:'hp',d:-1},rsort:'def',undo:null};
+(function load(){try{const d=JSON.parse(localStorage.getItem(LS));if(!d)return;
+  if(Array.isArray(d.board)){S.board=d.board.filter(u=>HI[u.id]).map(u=>({id:u.id,star:Math.min(3,Math.max(1,u.star|0))||2}));S.example=false}
+  if(d.level>=1&&d.level<=11)S.level=d.level;
+  if(BANDS.includes(d.band))S.band=d.band;
+  if(Array.isArray(d.saved))S.saved=d.saved.filter(c=>c&&Array.isArray(c.board)).slice(0,MINE_MAX).map(c=>({...c,id:c.id||newId()}));
+  if(used()>S.level)S.level=Math.min(11,used());
+}catch(e){}})();
+function persist(){try{localStorage.setItem(LS,JSON.stringify({level:S.level,board:S.board,band:S.band,saved:S.saved}))}catch(e){}}
+function used(){return S.board.reduce((a,u)=>a+HI[u.id].slots,0)}
+function onBoard(id){return S.board.some(u=>u.id===id)}
+let toastT=0;
+function toast(m,undo,ms){const el=$('#toast');el.textContent=m;if(undo)el.insertAdjacentHTML('beforeend','<button class="tbtn" data-act="undo">撤销</button>');el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},ms||(undo?6000:2600))}
+const cb=h=>`<i class="cb">${h.c}</i>`;
+const isT=t=>t.k==='o'||t.k==='c';
+const esc=s=>s.replace('&','&amp;');
+const usesStar=h=>h.t.includes('kda')||(h.id==='sona'&&S.band==='kda');
+
+function toggle(id){
+  const h=HI[id],k=S.board.findIndex(u=>u.id===id);
+  if(k>=0){S.board.splice(k,1);if(id==='sona')S.band=null;changed();return}
+  let extra='';
+  if(id.startsWith('akali')){const o=S.board.findIndex(u=>u.id.startsWith('akali'));if(o>=0){S.board.splice(o,1);extra='两个阿卡丽的解锁条件互斥，已替换。'}}
+  if(used()+h.slots>S.level){toast(`人口已满（${used()}/${S.level}），先移出一个棋子或点右上角 + 提高人口`);if(extra)changed();return}
+  S.board.push({id,star:2});changed();
+  if(extra)toast(extra);
+}
+function changed(){S.example=false;persist();render()}
+
+// 棋子头像：S19 皮肤方形头像（128×128），取自云顶大数据 static.datatft.com/images/heros/map/<编号>.jpg，随页面发布在 av/ 目录。
+// 名字首字垫在图片下面，图片加载失败时自动露出来。
+const IMG={};H.forEach(h=>{IMG[h.id]='av/'+h.id+'.jpg'});
+const avatar=h=>`<span class="av c${h.c}"><i>${h.n[0]}</i>${IMG[h.id]?`<img src="${IMG[h.id]}" alt="" onerror="this.remove()">`:''}</span>`;
+function pipsHtml(t,c){
+  const tier=TIER[t.i][c],b=tier?t.bp[tier-1]:0,nx=t.bp[tier],p=nx&&c?Math.round((c-b)/(nx-b)*100):0,one=nx&&nx-c===1;
+  return `<span class="pips">${t.bp.map((x,j)=>`<i class="${c>=x?'f':j===tier&&c?'nx'+(one?' one':''):''}"${j===tier&&p?` style="--p:${p}%"`:''}>${x}</i>`).join('')}</span>`;
+}
+function renderBoard(){
+  $('#lv').textContent=used()+'/'+S.level;
+  $('#example').hidden=!S.example;
+  const selH=S.sel&&S.sel.type==='hero'?S.sel.id:null;
+  $('#board').innerHTML=S.board.length?S.board.map(u=>{const h=HI[u.id];
+    return `<button class="bc c${h.c}${selH===h.id?' sel':''}" data-act="bsel" data-id="${h.id}" aria-label="${h.n}" title="${h.n}">${avatar(h)}</button>`}).join(''):
+    '<span class="board-empty">阵容是空的。点下面矩阵里的格子挑棋子。</span>';
+  $('#stats').innerHTML=`人口 <b>${used()}/${S.level}</b>　总费用 <b>${S.board.reduce((a,u)=>a+HI[u.id].c,0)}</b>`;
+  const hasSona=onBoard('sona');$('#sona').hidden=!hasSona;if(hasSona)$('#band').value=S.band||'';
+}
+function upgradeable(t,cnt){const c=cnt[t.i];return TIER[t.i][c+(t.stars?2:1)]>TIER[t.i][c]}
+function heroRow(h,cnt){
+  const on=onBoard(h.id);let note;
+  if(on)note=h.t.map(t=>esc(TR[t].n)).join('<i class="sep">·</i>');
+  else{const parts=h.ti.filter(ti=>isT(TA[ti])).map(ti=>{const tr=TA[ti],c=cnt[ti],n=c+(tr.stars?2:1),up=TIER[ti][n]>TIER[ti][c];
+      return `<span class="${up?'upn':''}">${esc(tr.n)} ${c}→${n}${up?' 点亮 '+tr.bp[TIER[ti][n]-1]+' 档':''}</span>`});
+    note=parts.concat(h.t.filter(t=>TR[t].k==='s').map(t=>`<span>${TR[t].n}（专属）</span>`)).join('<i class="sep">·</i>')}
+  const u=S.board.find(x=>x.id===h.id);
+  return `<div class="hr c${h.c}"><span class="avw">${avatar(h)}${cb(h)}</span><div class="hr-m"><b>${h.n}${h.u?'<em class="lock">需解锁</em>':''}</b><span class="hr-r">${roleName(h)}${fxTags(h)}</span><span class="hr-s num">${statLine(h)}</span><span class="hr-n">${note}</span></div>`+
+    (on&&usesStar(h)?`<button class="btn star" data-act="star" data-id="${h.id}" aria-label="${h.n} 当前 ${u.star} 星，点按切换">${'★'.repeat(u.star)}</button>`:'')+
+    `<button class="btn${on?'':' primary'}" data-act="tog" data-id="${h.id}">${on?'移出':'加入'}</button></div>`;
+}
+
+/* overview: functions, composition, stats */
+const v=x=>x==null?'—':x;
+const roleName=h=>DT[h.r[0]]+CL[h.r[1]];
+const fxTags=h=>h.fx.map(e=>`<i class="fx">${EN[e]}</i>`).join('');
+function statLine(h){
+  if(h.hp==null&&h.ad==null&&h.rg==null)return '数值暂缺';
+  const sp='<i class="sep">·</i>';
+  return `生命 ${v(h.hp)}${sp}攻击 ${v(h.ad)}${sp}攻速 ${v(h.as)}${sp}护甲 ${v(h.ar)}${sp}魔抗 ${v(h.ar)}${sp}法力 ${h.ms==null?'—':h.ms+'/'+h.mm}${sp}射程 ${v(h.rg)}`;
+}
+const isFront=h=>h.rg!=null?h.rg<=2:'TFAS'.includes(h.r[1]);
+const provides=(h,f)=>h.fx.some(e=>f.e.includes(e));
+const COLS=[['hp','生命',1],['ad','攻击',1],['as','攻速',1],['ar','护甲',1],['mr','魔抗',1],['mm','法力',0],['rg','射程',0]];
+function renderOverview(){
+  const bs=S.board.map(u=>HI[u.id]),sel=S.sel||{};
+  // 棋子：按站位分成前排、后排两行
+  const tile=h=>{const u=S.board.find(x=>x.id===h.id);
+    return `<button class="ut c${h.c}${sel.type==='hero'&&sel.id===h.id?' sel':''}" data-act="bsel" data-id="${h.id}"><span class="avw">${avatar(h)}${cb(h)}</span><b>${h.n}</b>${usesStar(h)?`<span class="st">${'★'.repeat(u.star)}</span>`:''}<small>${roleName(h)}</small></button>`};
+  const urow=(label,hs)=>hs.length?`<div class="urow"><span class="ulab">${label}<b>${hs.length}</b></span><div class="ugrid">${hs.map(tile).join('')}</div></div>`:'';
+  const byHp=(a,b)=>(b.hp||0)-(a.hp||0)||b.c-a.c||a.i-b.i;
+  $('#units').innerHTML=bs.length?urow('前排',bs.filter(isFront).sort(byHp))+urow('后排',bs.filter(h=>!isFront(h)).sort((a,b)=>b.c-a.c||a.i-b.i)):
+    '<p class="muted">阵容是空的。在下面的羁绊矩阵里点格子挑棋子，这里会显示它们的站位、点亮的羁绊和自带的功能。</p>';
+  // 羁绊：已点亮的带档位格，未点亮的只写人数
+  const act=activeList(S.board,S.band),tk2=a=>`${a.tr.k==='o'?'row':'col'}:${a.tr.id}`,isSelT=a=>(sel.type==='row'||sel.type==='col')&&sel.id===a.tr.id;
+  const lit=act.filter(a=>isT(a.tr)&&a.tier).sort((a,b)=>tierLv(b.tr,b.tier)-tierLv(a.tr,a.tier)||b.c-a.c),
+    unlit=act.filter(a=>isT(a.tr)&&!a.tier).sort((a,b)=>(a.tr.bp[0]-a.c)-(b.tr.bp[0]-b.c)),solo=act.filter(a=>a.tr.k==='s');
+  $('#traits').innerHTML=(lit.map(a=>`<button class="tr lv${tierLv(a.tr,a.tier)}${isSelT(a)?' sel':''}" data-act="mh" data-t="${tk2(a)}"><i class="tn">${a.c}</i><b>${esc(a.tr.n)}</b>${pipsHtml(a.tr,a.c)}</button>`).join('')+
+    solo.map(a=>`<span class="tr solo">${a.tr.n}</span>`).join('')+
+    unlit.map(a=>`<button class="tr off${a.tr.bp[0]-a.c===1?' one':''}${isSelT(a)?' sel':''}" data-act="mh" data-t="${tk2(a)}">${esc(a.tr.n)} ${a.c}/${a.tr.bp[0]}</button>`).join(''))||'<span class="muted">还没有羁绊。</span>';
+  $('#fn').innerHTML=FN.map(f=>{const ps=bs.filter(h=>provides(h,f)),on=sel.type==='fn'&&sel.id===f.id;
+    const names=ps.map(h=>h.n+(f.e.length>1?'（'+h.fx.filter(e=>f.e.includes(e)).map(e=>EN[e]).join('、')+'）':'')).join('、');
+    return `<button class="fnb ${ps.length?'on':'off'}${on?' sel':''}" data-act="fn" data-id="${f.id}" aria-pressed="${on}"><span class="fn-h"><b>${f.n}</b>${ps.length?`<i class="pill">${ps.length}</i>`:''}</span><span class="fn-p">${names||'无'}</span></button>`}).join('');
+  const seg=(n,label,cls)=>n?`<span class="sg ${cls}" style="flex:${n}">${label} <b>${n}</b></span>`:'';
+  const tk=bs.filter(h=>h.r[1]==='T').length,dmg=t=>bs.filter(h=>h.r[1]!=='T'&&h.r[0]===t).length;
+  $('#comp-b').hidden=!bs.length;
+  $('#comp').innerHTML=`<div class="split">${seg(tk,'坦克','g1')}${seg(dmg('A'),'物理输出','ph')}${seg(dmg('M'),'魔法输出','mg')}${seg(dmg('H'),'混合输出','g2')}</div>`;
+  const val=(h,k)=>k==='mr'?h.ar:h[k],so=S.sort;
+  const rows=bs.slice().sort((a,b)=>{const x=val(a,so.k),y=val(b,so.k);if(x==null&&y==null)return a.i-b.i;if(x==null)return 1;if(y==null)return -1;return (x-y)*so.d||a.i-b.i});
+  const mx={};for(const [k] of COLS)mx[k]=Math.max(0,...bs.map(h=>val(h,k)||0));
+  const th=(k,l)=>`<th><button data-act="sort" data-k="${k}" class="${so.k===k?'act':''}" aria-label="按${l}排序">${l}${so.k===k?(so.d<0?' ↓':' ↑'):''}</button></th>`;
+  $('#sttab').innerHTML=bs.length?`<table class="stt"><thead><tr>${th('c','棋子')}${COLS.map(c=>th(c[0],c[1])).join('')}<th class="fxh">自带功能</th></tr></thead><tbody>`+
+    rows.map(h=>`<tr class="c${h.c}${sel.type==='hero'&&sel.id===h.id?' sel':''}"><td><button class="nm" data-act="bsel" data-id="${h.id}"><span class="avw">${avatar(h)}${cb(h)}</span><span class="nmt">${h.n}<small>${roleName(h)}</small></span></button></td>`+
+      COLS.map(([k,,bar])=>{const x=val(h,k);
+        return `<td class="n${bar&&x!=null&&x===mx[k]&&bs.length>1?' top':''}"${bar&&x!=null&&mx[k]?` style="--p:${Math.round(x/mx[k]*100)}%"`:''}>${k==='mm'?(h.ms==null?'—':h.ms+'/'+h.mm):v(x)}</td>`}).join('')+
+      `<td class="fxc">${h.fx.map(e=>EN[e]).join(' ')||'—'}</td></tr>`).join('')+'</tbody></table>':'<p class="muted tab-empty">加入棋子后，这里会列出每个棋子的数值。</p>';
+}
+
+/* matrix */
+let MX=null,MXD=null; // MXD：本次渲染实际显示的格子（「无乐队/流派」「无职业」按是否在阵容里拆成两份）
+function buildMatrix(){
+  const cells=new Map();
+  for(const h of H){const os=h.t.filter(t=>TR[t].k==='o'),cs=h.t.filter(t=>TR[t].k==='c');
+    for(const o of (os.length?os:['-']))for(const c of (cs.length?cs:['-'])){const k=o+'|'+c;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(h)}}
+  for(const v of cells.values())v.sort((a,b)=>a.c-b.c);
+  let ro=TA.filter(t=>t.k==='o').map(t=>t.id),co=TA.filter(t=>t.k==='c').map(t=>t.id);
+  const w=(o,c)=>(cells.get(o+'|'+c)||[]).length;
+  for(let it=0;it<10;it++){
+    const rb=o=>{let a=0,b=0;co.forEach((c,j)=>{const v=w(o,c);a+=v*j;b+=v});return b?a/b:0};
+    ro=ro.map(o=>[o,rb(o)]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+    const cbf=c=>{let a=0,b=0;ro.forEach((o,j)=>{const v=w(o,c);a+=v*j;b+=v});return b?a/b:0};
+    co=co.map(c=>[c,cbf(c)]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+  }
+  MX={cells,ro,co};
+}
+// 矩阵里名字超过 5 个字的用简称，完整名字放在悬停提示里
+const SN={nunu:'努努',akali_kda:'阿卡丽',akali_td:'阿卡丽'};
+const mxAv=(x,on,dm,nm)=>`<span class="mxa${on?' on':''}${dm?' dm':''}" title="${x.n}"><span class="mxi">${avatar(x)}</span>${nm?`<b class="mxn">${SN[x.id]||x.n}</b>`:''}</span>`;
+const nmR=id=>id[0]==='-'?'无乐队/流派':esc(TR[id].n),nmC=id=>id[0]==='-'?'无职业':esc(TR[id].n);
+function renderMatrix(){
+  if(!MX)buildMatrix();
+  const cnt=tally(S.board,S.band).cnt,hasB=S.board.length>0,sel=S.sel||{};
+  // 阵容碰到的羁绊排到最前，人数多的在前；其余保持原来的聚类顺序。
+  // 「无乐队/流派」「无职业」平时在最后；阵容里有这类棋子时排到最前面。
+  // 「无乐队/流派」「无职业」拆成两份：阵容里的棋子单独放进最前面的一行/一列（-on），其余留在最后（-）
+  const dk=(b,x)=>b==='-'&&onBoard(x.id)?'-on':b,DC=new Map();
+  for(const [k,hs] of MX.cells){const [o,c]=k.split('|');for(const x of hs){const kk=dk(o,x)+'|'+dk(c,x);if(!DC.has(kk))DC.set(kk,[]);DC.get(kk).push(x)}}
+  MXD=DC;
+  const nOn=k=>S.board.filter(u=>!HI[u.id].t.some(t=>TR[t].k===k)).length;
+  const ord=(a,on)=>{const t=a.filter(id=>cnt[TI[id]]>0).sort((x,y)=>cnt[TI[y]]-cnt[TI[x]]),u=a.filter(id=>!(cnt[TI[id]]>0));return on?{list:['-on'].concat(t,u,'-'),nt:t.length+1}:{list:t.concat(u,'-'),nt:t.length}};
+  const R=ord(MX.ro,nOn('o')),C=ord(MX.co,nOn('c')),wrap=$('#mxwrap'),old=new Map();
+  wrap.querySelectorAll('[data-fk]').forEach(el=>{const r=el.getBoundingClientRect();if(r.width)old.set(el.getAttribute('data-fk'),r)});
+  const head=(id,alt,k)=>{if(id==='-')return {cls:' x',n:alt,c:0,lad:'',tg:''};if(id==='-on')return {cls:' x touch',n:alt,c:nOn(k),lad:'',tg:''};const t=TR[id],c=cnt[t.i],tier=TIER[t.i][c];
+    const b=tier?t.bp[tier-1]:0,nx=t.bp[tier],over=tier?c-b:0,need=nx?nx-c:0;
+    const tg=c?(over?`<em class="tg over">多${over}</em>`:'')+(nx?'':'<em class="tg full">满</em>'):'';
+    return {cls:c?(tier?' on lv'+tierLv(t,tier):' touch'):hasB?' off':'',n:esc(t.n),c,tg,
+      lad:pipsHtml(t,c)}};
+  const upT=id=>id[0]!=='-'&&upgradeable(TR[id],cnt);
+  const selRow=sel.type==='row'?sel.id:null,selCol=sel.type==='col'?sel.id:null,selCell=sel.type==='cell'?sel.k:null,selHero=sel.type==='hero'?sel.id:null,fnSel=sel.type==='fn'?FNI[sel.id]:null,rcSel=sel.type==='comp'?RCI[sel.id]:sel.type==='mine'?mineD(sel.id):sel.type==='loop'?loopC(sel.id):null,pick=fnSel?(x=>provides(x,fnSel)):rcSel?(x=>rcSel.ids.includes(x.id)):null;
+  let s='<table class="mx"><thead><tr><th></th>'+C.list.map((c,j)=>{const h=head(c,'无职业','c');
+    return `<th class="mc${h.cls}${j===C.nt-1?' sepc':''}${selCol===c?' frc':''}"><button class="ch" data-fk="c:${c}" data-act="mh" data-t="col:${c}" aria-label="${h.n}，查看成员"><span class="vh">${h.n}</span><span>${h.c?`<i class="hn">${h.c}</i>`:''}</span>${h.lad||'<span></span>'}<span class="tgs">${h.tg}</span></button></th>`}).join('')+'</tr></thead><tbody>';
+  R.list.forEach((o,i)=>{const h=head(o,'无乐队/流派','o'),rs=i===R.nt-1?' sepr':'';
+    s+=`<tr><th class="mr${h.cls}${rs}${selRow===o?' frr':''}"><button class="rh" data-fk="r:${o}" data-act="mh" data-t="row:${o}" aria-label="${h.n}，查看成员"><span class="rl">${h.n}${h.c?`<i class="hn">${h.c}</i>`:''}${h.tg}</span>${h.lad}</button></th>`;
+    C.list.forEach((c,j)=>{const k=o+'|'+c,hs=DC.get(k)||[],cls=rs+(j===C.nt-1?' sepc':'');
+      if(!hs.length){s+=`<td class="${cls}"></td>`;return}
+      const has=hs.some(x=>onBoard(x.id)),free=hs.some(x=>!onBoard(x.id)),far=hasB&&!has&&i>=R.nt&&j>=C.nt,up=hasB&&free?(upT(o)?1:0)+(upT(c)?1:0):0;
+      const isSel=selCell===k||(selHero&&hs.some(x=>x.id===selHero)),hasP=pick&&hs.some(pick);
+      s+=`<td class="mxc${cls}${isSel?' sel':''}${(pick?!hasP:far)?' far':''}${up&&!pick?' up'+up:''}"><button data-fk="${k}" data-act="mx" data-k="${k}" aria-label="${h.n} 与 ${nmC(c)}：${hs.map(x=>x.n).join('、')}">${hs.map(x=>mxAv(x,onBoard(x.id),pick&&!pick(x),1)).join('')}</button></td>`});
+    s+='</tr>'});
+  const sl=wrap.scrollLeft;wrap.innerHTML=s+'</tbody></table>';wrap.scrollLeft=sl;
+  let reduce=false;try{reduce=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+  if(old.size&&!reduce)wrap.querySelectorAll('[data-fk]').forEach(el=>{const o=old.get(el.getAttribute('data-fk'));if(!o)return;
+    const r=el.getBoundingClientRect(),dx=o.left-r.left,dy=o.top-r.top;if(Math.abs(dx)<1&&Math.abs(dy)<1)return;
+    el.style.transition='none';el.style.transform=`translate(${dx}px,${dy}px)`;el.getBoundingClientRect();
+    el.style.transition='transform .5s cubic-bezier(.3,.7,.2,1)';el.style.transform=''});
+  // 选中的行或列：画一个浮在表格上的框，不改动任何格子的尺寸
+  const fh=selRow!==null?wrap.querySelector('th.frr'):selCol!==null?wrap.querySelector('th.frc'):null;
+  if(fh){const tb=wrap.querySelector('.mx').getBoundingClientRect(),hr=fh.getBoundingClientRect(),wr=wrap.getBoundingClientRect(),
+      ox=wrap.scrollLeft-wr.left-wrap.clientLeft,oy=wrap.scrollTop-wr.top-wrap.clientTop,isR=selRow!==null,
+      b=isR?{l:tb.left,t:hr.top,w:tb.width,h:hr.height}:{l:hr.left,t:tb.top,w:hr.width,h:tb.height};
+    const f=document.createElement('div');f.className='mxfr'+(isR?' r':'');
+    f.style.cssText=`left:${b.l+ox}px;top:${b.t+oy}px;width:${b.w}px;height:${b.h}px`;wrap.appendChild(f)}
+}
+
+/* recommended comps */
+const rcAv=(id,st,mark)=>{const h=HI[id];return `<span class="rca${mark&&onBoard(id)?' on':''}${st===3?' s3':''}" title="${h.n}${st===3?'（建议三星）':''}">${avatar(h)}</span>`};
+const byCost=(a,b)=>HI[a.id].c-HI[b.id].c||HI[a.id].i-HI[b.id].i;
+function derive(board,band){board=board.filter(u=>HI[u.id]).sort(byCost);const act=activeList(board,band||null);
+  return {board,ids:board.map(u=>u.id),tr:act.filter(a=>isT(a.tr)&&a.tier).sort((a,b)=>tierLv(b.tr,b.tier)-tierLv(a.tr,a.tier)||b.c-a.c),solo:act.filter(a=>a.tr.k==='s')}}
+const mineC=id=>S.saved.find(c=>c.id===id);
+function mineD(id){const c=mineC(id);return c?derive(c.board.map(u=>({id:u.id,star:u.star})),c.band):null}
+const p2=n=>String(n).padStart(2,'0');
+const when=t=>{const d=new Date(t);return `${d.getMonth()+1}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const mineMeta=c=>(c.src==='imp'?'导入':'保存')+(c.t?' '+when(c.t):'');
+const sameComp=(a,b)=>{const k=c=>c.board.map(u=>u.id+'*'+u.star).sort().join()+'|'+(c.band||'');return k(a)===k(b)};
+// add a comp to the top of 我的阵容; an identical one moves to the top instead. Returns {c, added}.
+function addMine(c){const k=S.saved.findIndex(x=>sameComp(x,c));
+  if(k>=0){const o=S.saved.splice(k,1)[0];o.t=c.t;S.saved.unshift(o);return {c:o,added:false}}
+  c.id=newId();S.saved.unshift(c);S.saved=S.saved.slice(0,MINE_MAX);return {c,added:true}}
+function snap(msg){const b=S.board.map(u=>({id:u.id,star:u.star})),band=S.band,level=S.level;
+  return ()=>{S.board=b;S.band=band;S.level=level;changed();toast(msg||'已恢复套用前的阵容')}}
+function renderMine(){
+  const hasB=S.board.length>0,sel=S.sel||{};
+  $('#mine-n').textContent=S.saved.length?S.saved.length+' 套':'';
+  $('#mine-list').innerHTML=S.saved.map(c=>{const d=mineD(c.id),n=d.ids.filter(onBoard).length,cur=sel.type==='mine'&&sel.id===c.id;
+    return `<article class="rc${cur?' sel':''}"><button class="rc-main" data-act="mine" data-id="${c.id}" aria-label="${c.name}，查看羁绊和棋子">`+
+      `<span class="rc-h"><b>${esc(c.name)}</b></span>`+
+      `<span class="rc-av">${d.board.map(u=>rcAv(u.id,u.star,hasB)).join('')}</span>`+
+      `<span class="rc-t">${d.tr.slice(0,4).map(a=>`<span class="rt lv${tierLv(a.tr,a.tier)}"><b>${a.c}</b>${esc(a.tr.n)}</span>`).join('')}</span>`+
+      `<span class="rc-m">${mineMeta(c)}${hasB?`<i class="sep">·</i><span class="${n?'hit':''}">已有 ${n}/${d.ids.length}</span>`:''}</span></button>`+
+      `<button class="btn rc-go" data-act="minego" data-id="${c.id}" aria-label="把 ${c.name} 套用到当前阵容">套用</button></article>`}).join('')||
+    '<p class="muted rec-note">还没有阵容。点「保存」存下当前阵容，或者把阵容码粘到上面导入。</p>';
+}
+function mineDesc(c,d){
+  const tr=d.tr.map(a=>`<span class="tr lv${tierLv(a.tr,a.tier)}"><i class="tn">${a.c}</i><b>${esc(a.tr.n)}</b>${pipsHtml(a.tr,a.c)}</span>`).join('')+d.solo.map(a=>`<span class="tr solo">${a.tr.n}</span>`).join('');
+  return `<div class="rcd"><div class="bar"><button class="btn primary" data-act="minego" data-id="${c.id}">套用到当前阵容</button><button class="btn" data-act="minecode" data-id="${c.id}">复制阵容码</button><span class="small muted">套用会替换当前阵容，可以撤销</span><span class="grow"></span><button class="btn" data-act="minedel" data-id="${c.id}">删除</button></div>`+
+    `<div class="blk"><h3>羁绊</h3><div class="traits">${tr||'<span class="muted small">没有点亮的羁绊</span>'}</div></div><h3>棋子</h3></div>`;
+}
+function applyMine(id){const c=mineC(id);if(!c)return;
+  S.undo=snap();S.board=c.board.filter(u=>HI[u.id]).map(u=>({id:u.id,star:u.star}));S.band=c.band||null;
+  S.level=Math.min(11,Math.max(c.level||1,used(),1));changed();toast(`已套用「${c.name}」`,true)}
+function delMine(id){const k=S.saved.findIndex(c=>c.id===id);if(k<0)return;const c=S.saved.splice(k,1)[0];
+  if(S.sel&&S.sel.type==='mine'&&S.sel.id===id)S.sel=null;persist();render();
+  S.undo=()=>{S.saved.splice(Math.min(k,S.saved.length),0,c);persist();render();toast(`已恢复「${c.name}」`)};
+  toast(`已删除「${c.name}」`,true)}
+function saveCur(){if(!S.board.length){toast('阵容是空的，没有可保存的内容');return}
+  const r=addMine({name:autoName(S.board,S.band),board:S.board.map(u=>({id:u.id,star:u.star})),band:S.band,level:S.level,t:Date.now(),src:'save'});
+  persist();renderMine();toast(r.added?'已存进「我的阵容」，只保存在这台设备的浏览器里':'这套阵容已经在「我的阵容」里了，已移到最前')}
+/* import a datatft team code: "02" + 10 × 3-hex hero codes (000 = empty) + "TFTSet19" */
+const RTC={};
+function importCode(raw){
+  const s=String(raw||'').replace(/\s+/g,'');
+  if(!s){toast('先把阵容码粘到输入框里');return}
+  const m=s.match(/02([0-9a-fA-F]{30})TFTSet(\d+)/i);
+  if(!m){const o=s.match(/TFTSet(\d+)/i);
+    toast(o&&o[1]!=='19'?`这是 S${o[1]} 的阵容码，这里只认 S19（结尾是 TFTSet19）`:'没认出阵容码。它是 02 开头、TFTSet19 结尾的一串字母数字，可以在云顶大数据阵容模拟器里点「导出代码」得到',false,6000);return}
+  if(m[2]!=='19'){toast(`这是 S${m[2]} 的阵容码，这里只认 S19（结尾是 TFTSet19）`,false,6000);return}
+  if(!RTC.ready){Object.keys(TC).forEach(id=>{RTC[TC[id]]=id});RTC.ready=true}
+  const ids=[];let bad=0;
+  for(let k=0;k<30;k+=3){const h=m[1].slice(k,k+3).toLowerCase();if(h==='000')continue;const id=RTC[h];if(!id){bad++;continue}if(!ids.includes(id))ids.push(id)}
+  if(!ids.length){toast(bad?`这个阵容码里的棋子编号这里不认识（${bad} 个），可能不是 S19 的阵容`:'这个阵容码是空的，里面没有棋子',false,6000);return}
+  const board=ids.map(id=>({id,star:2})).sort(byCost);
+  const lv=Math.min(11,board.reduce((a,u)=>a+HI[u.id].slots,0));
+  const r=addMine({name:autoName(board,null),board,band:null,level:lv,t:Date.now(),src:'imp',code:'02'+m[1].toLowerCase()+'TFTSet19'});
+  const back=snap('已撤销导入');
+  S.undo=()=>{if(r.added)S.saved=S.saved.filter(x=>x!==r.c);back()};
+  S.board=board.map(u=>({id:u.id,star:u.star}));S.band=null;S.level=Math.max(lv,used(),1);
+  $('#imp-in').value='';changed();
+  toast(`已导入「${r.c.name}」并套用${r.added?'':'（「我的阵容」里已有这套，已移到最前）'}${bad?`，${bad} 个编号不认识，已跳过`:''}`,true,8000);
+}
+function renderRec(){
+  renderMine();
+  const hasB=S.board.length>0,sel=S.sel||{},ov=r=>r.ids.filter(onBoard).length;
+  document.querySelectorAll('[data-act="rsort"]').forEach(b=>b.setAttribute('aria-pressed',String(b.getAttribute('data-k')===S.rsort)));
+  const gen=S.rsort==='max';
+  $('#rec-n').textContent=gen?`按 ${S.level} 人口补全`:`金铲铲官网 · ${RC.length} 套`;
+  if(gen){$('#rc-list').innerHTML=loopHtml();return}
+  // same overlap: the comp whose missing units need fewer unlocks, then cost less, comes first
+  const miss=new Map(RC.map(r=>{const m=r.ids.filter(id=>!onBoard(id)).map(id=>HI[id]);return [r,[m.reduce((a,h)=>a+h.u,0),m.reduce((a,h)=>a+h.c,0)]]}));
+  const list=S.rsort==='fit'&&hasB?RC.slice().sort((a,b)=>ov(b)-ov(a)||miss.get(a)[0]-miss.get(b)[0]||miss.get(a)[1]-miss.get(b)[1]||a.i-b.i):RC;
+  $('#rc-list').innerHTML=list.map(r=>{const n=ov(r),cur=sel.type==='comp'&&sel.id===r.id;
+    return `<article class="rc${cur?' sel':''}"><button class="rc-main" data-act="rc" data-id="${r.id}" aria-label="${r.n}，查看站位和装备">`+
+      `<span class="rc-h"><i class="q q${r.q}">${r.q}</i><b>${r.n}</b></span>`+
+      `<span class="rc-av">${r.board.map(u=>rcAv(u.id,u.star,hasB)).join('')}</span>`+
+      `<span class="rc-t">${r.tr.slice(0,4).map(a=>`<span class="rt lv${tierLv(a.tr,a.tier)}"><b>${a.c}</b>${esc(a.tr.n)}</span>`).join('')}</span>`+
+      `<span class="rc-m">${RCG[r.g]||''}${hasB?`<i class="sep">·</i><span class="${n?'hit':''}">已有 ${n}/${r.ids.length}</span>`:''}</span></button>`+
+      `<button class="btn rc-go" data-act="rcgo" data-id="${r.id}" aria-label="把 ${r.n} 套用到当前阵容">套用</button></article>`}).join('')+
+    `<p class="muted rec-note">取自金铲铲之战官网「阵容攻略」，2026 年 12 月 3 日抓取，共 ${RC.length} 套。点卡片看成型站位、装备和过渡，矩阵里会同时标出这套的棋子；点「套用」把整套放进当前阵容，可以撤销。羁绊按本页规则重新计算，星级默认按两星，金色星标是攻略建议三星的棋子。攻略文字请到官网看。</p>`;
+}
+function compDesc(r){
+  let bd='';
+  for(let i=1;i<=4;i++){bd+=`<div class="hxr${i%2?'':' sh'}">`;
+    for(let j=1;j<=7;j++){const x=r.b.find(e=>e[1]===i*10+j);
+      bd+=x?`<span class="hx${onBoard(x[0])?' on':''}${x[2]===3?' s3':''}" title="${HI[x[0]].n}${x[2]===3?'（建议三星）':''}${x[3].length?'：'+x[3].map(e=>EQ[e]||e).join('、'):''}">${avatar(HI[x[0]])}</span>`:'<span class="hx"></span>'}
+    bd+='</div>'}
+  const eq=r.b.filter(x=>x[3].length).map(x=>`<li>${rcAv(x[0],x[2],false)}<b>${HI[x[0]].n}</b><span>${x[3].map(e=>EQ[e]||e).join('、')}</span></li>`).join('');
+  const tr=r.tr.map(a=>`<span class="tr lv${tierLv(a.tr,a.tier)}"><i class="tn">${a.c}</i><b>${esc(a.tr.n)}</b>${pipsHtml(a.tr,a.c)}</span>`).join('')+r.solo.map(a=>`<span class="tr solo">${a.tr.n}</span>`).join('');
+  const lv=r.lv.map(([l,ids])=>`<div class="rcs"><span class="rcs-l num">${l} 级</span><span class="rc-av">${ids.map(id=>rcAv(id,2,true)).join('')}</span></div>`).join('');
+  return `<div class="rcd"><div class="bar"><button class="btn primary" data-act="rcgo" data-id="${r.id}">套用到当前阵容</button><span class="small muted">会替换当前阵容，套用后可以撤销</span><span class="grow"></span><a class="small" href="https://jcc.qq.com/#/lineup" target="_blank" rel="noopener noreferrer">攻略原文在金铲铲官网 ↗</a></div>`+
+    `<div class="rcd-g"><div class="blk"><h3>成型站位</h3><div class="hxb">${bd}</div><p class="small muted">上方是前排。金色星标：建议三星；绿勾：已在阵容。悬停头像可看装备。</p></div>`+
+    `<div class="rcd-r"><div class="blk"><h3>羁绊</h3><div class="traits">${tr}</div></div>`+
+    (eq?`<div class="blk"><h3>装备</h3><ul class="rce">${eq}</ul></div>`:'')+
+    (lv?`<div class="blk"><h3>过渡</h3><div>${lv}</div></div>`:'')+`</div></div><h3>棋子</h3></div>`;
+}
+function applyComp(id){const r=RCI[id];if(!r)return;
+  S.undo=snap();
+  S.board=r.board.map(u=>({id:u.id,star:u.star}));S.band=r.sb||null;S.level=Math.min(11,Math.max(1,used()));
+  changed();toast(`已套用「${r.n}」`,true)}
+function undoComp(){const f=S.undo;if(!f)return;S.undo=null;f()}
+
+/* team code: the same format as the "导出代码" button in the datatft team builder (jcc.datatft.com/team-builder?season=19):
+   "02" + one 3-digit hex code per hero, padded with 0 to 10 heroes, + "TFTSet19".
+   The per-hero codes were read from that builder's own export, one hero at a time, on 2026-12-03.
+   Sona has no code there (its export drops her too), so she is skipped here as well. */
+const TC={elise:'3fd',gnar:'402',katarina:'40c',kayn:'40e',kennen:'40f',kobuko:'410',lillia:'413',neeko:'41c',olaf:'447',sett:'428',taric:'430',varus:'436',yunara:'440',ziggs:'444',zoe:'445',annie:'3f0',ashe:'3f2',camille:'3f8',ezreal:'3ff',gragas:'403',illaoi:'405',jax:'407',karthus:'40b',lucian:'415',lulu:'416',lux:'417',nasus:'44a',qiyana:'421',renata:'423',renekton:'424',samira:'425',seraphine:'427',tristana:'434',amumu:'3ef',bard:'3f4',braum:'3f6',briar:'3f7',draven:'3fa',ekko:'3fc',evelynn:'3fe',galio:'400',ksante:'411',kaisa:'40a',malzahar:'418',senna:'426',swain:'42d',syndra:'42e',tibbers:'433',viego:'439',ahri:'3e9',alistar:'3ed',alune:'3ee',aurora:'3f3',garen:'401',graves:'449',jhin:'408',jinx:'409',kayle:'40d',leona:'412',locke:'414',mel:'419',shyvana:'429',thresh:'432',vayne:'437',wukong:'43b',xayah:'43c',yasuo:'43d',yone:'43e',yorick:'43f',yuumi:'441',zac:'442',akali_kda:'3ec',akali_td:'3ea',aphelios:'3f1',mundo:'3fb',gwen:'404',janna:'406',leesin:'44f',mf:'41a',mordekaiser:'44b',nidalee:'41d',nunu:'41e',pyke:'420',rell:'422',taliyah:'42f',teemo:'431',tf:'435',vi:'438',vladimir:'43a',zeri:'443',baron:'3f5',rakan:'448',smeech:'42a'};
+function teamCode(board){const ids=board.map(u=>u.id).filter(id=>TC[id]);
+  return {code:'02'+ids.map(id=>TC[id]).join('').padEnd(30,'0')+'TFTSet19',n:ids.length,skip:board.filter(u=>!TC[u.id]).map(u=>HI[u.id].n)}}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}
+}
+async function copyCode(board){const cur=!board;board=board||S.board;
+  if(!board.length){toast('阵容是空的，没有可复制的阵容码');return}
+  const t=teamCode(board);
+  if(!t.n){toast(`${t.skip.join('、')}没有阵容码编号，无法生成`);return}
+  if(t.n>10){toast(cur?`阵容码最多放 10 个棋子，现在有 ${t.n} 个，先移出 ${t.n-10} 个`:`阵容码最多放 10 个棋子，这套有 ${t.n} 个`);return}
+  const note=t.skip.length?`（${t.skip.join('、')}没有阵容码编号，已跳过）`:'';
+  if(await copyText(t.code))toast(`已复制阵容码 ${t.code}${note}`,false,4000);
+  else toast(`浏览器不允许自动复制，请手动选中这段：${t.code}`,false,15000);
+}
+
+// shared traits (乐队/流派、职业): the ones 最大羁绊 counts
+const SHT=TA.map(t=>t.k==='o'||t.k==='c');
+/* 最大羁绊: keep every unit on the board, add units up to the population cap and activate as many
+   shared traits (乐队/流派、职业) as possible. Inactive traits and higher tiers are fine here.
+   Ties: fewer units that need unlocking, then lower total cost, then fewer inactive traits.
+   Sona and Smeech are never added (Sona's band is a choice; Smeech is what this list helps unlock).
+   Method: exact include/exclude branch and bound over the units that carry a shared trait, run in
+   time slices so a long search never blocks the page.
+   - Bound: active traits + the most inactive traits whose missing units fit in the slots left, where the
+     units still to decide can add at most as many memberships to inactive traits as the best r of them carry.
+   - Unit j dominates unit k when j carries every shared trait of k and needs no more unlocking and costs
+     no more; k is only added once every unit dominating it is in (swapping k for j never loses a trait).
+   - Slots left at the end are padded with the cheapest remaining units. */
+function maxSearch(board,band,level,o){
+  o=o||{};const K=5,useUB=o.ub!==false,useDom=o.dom!==false;
+  const c0=Array.from(tally(board,band).cnt),bp0=TA.map(t=>t.bp[0]);
+  const R=level-board.reduce((a,u)=>a+HI[u.id].slots,0);
+  const on=new Set(board.map(u=>u.id)),ak0=board.some(u=>u.id.startsWith('akali'));
+  const inc=t=>TA[t].stars?2:1,isAk=h=>h.id.startsWith('akali'),shr=h=>h.ti.filter(t=>SHT[t]);
+  const pool=H.filter(h=>!on.has(h.id)&&h.id!=='sona'&&h.id!=='smeech'&&!(ak0&&isAk(h))&&h.slots<=Math.max(R,0));
+  const cand=pool.filter(h=>h.slots===1&&shr(h).length).sort((a,b)=>shr(b).length-shr(a).length||a.u-b.u||a.c-b.c||a.i-b.i);
+  const pad=pool.slice().sort((a,b)=>a.u-b.u||a.c-b.c||a.slots-b.slots||a.i-b.i);
+  const N=cand.length,ctr=cand.map(shr);
+  const dom=cand.map((h,k)=>useDom&&!isAk(h)?cand.map((g,j)=>j).filter(j=>j<k&&!isAk(cand[j])&&ctr[k].every(t=>ctr[j].includes(t))&&(cand[j].u<h.u||(cand[j].u===h.u&&cand[j].c<=h.c))):[]);
+  const suf=TA.map((t,ti)=>{const a=new Uint8Array(N+1);for(let k=N-1;k>=0;k--)a[k]=a[k+1]+(ctr[k].includes(ti)?1:0);return a});
+  const cnt=c0.slice(),pk=new Uint8Array(N),chosen=[];let cost=0,unl=0,ak=ak0,nodes=0;const best=[];
+  const better=(a,b)=>a.fill!==b.fill?a.fill>b.fill:a.n!==b.n?a.n>b.n:a.unl!==b.unl?a.unl<b.unl:a.cost!==b.cost?a.cost<b.cost:a.open<b.open;
+  const diff=(a,b)=>{let d=0;for(const x of a)if(!b.includes(x))d++;for(const x of b)if(!a.includes(x))d++;return d};
+  function add(k){pk[k]=1;chosen.push(k);const h=cand[k];cost+=h.c;unl+=h.u;if(isAk(h))ak=true;for(const t of ctr[k])cnt[t]+=inc(t)}
+  function rem(k){pk[k]=0;chosen.pop();const h=cand[k];cost-=h.c;unl-=h.u;if(isAk(h))ak=ak0;for(const t of ctr[k])cnt[t]-=inc(t)}
+  function leaf(r){
+    const ids=chosen.map(k=>cand[k].id),c=cnt.slice();let sl=r,cs=cost,un=unl,a=ak;
+    for(const h of pad){if(sl<=0)break;if(h.slots>sl||ids.includes(h.id)||(a&&isAk(h)))continue;
+      ids.push(h.id);sl-=h.slots;cs+=h.c;un+=h.u;if(isAk(h))a=true;for(const t of shr(h))c[t]+=inc(t)}
+    let n=0,op=0;for(let t=0;t<NT;t++){if(!SHT[t]||!c[t])continue;if(c[t]>=bp0[t])n++;else op++}
+    const s={fill:R-sl,n,unl:un,cost:cs,open:op,add:ids};
+    for(let i=0;i<best.length;i++)if(diff(s.add,best[i].add)<=2){if(!better(s,best[i]))return;best.splice(i,1);break}
+    let j=0;while(j<best.length&&!better(s,best[j]))j++;best.splice(j,0,s);if(best.length>K)best.length=K}
+  const top=new Uint8Array(12);
+  function bound(i,r){
+    let act=0;const d=[];
+    for(let t=0;t<NT;t++){if(!SHT[t])continue;const c=cnt[t];if(c>=bp0[t]){act++;continue}
+      const need=Math.ceil((bp0[t]-c)/inc(t));if(need<=r&&need<=suf[t][i])d.push(need)}
+    if(!d.length)return act;
+    top.fill(0);
+    for(let k=i;k<N;k++){if(ak&&isAk(cand[k]))continue;let u=0;for(const t of ctr[k])if(cnt[t]<bp0[t])u++;
+      if(u>top[r-1]){let j=r-1;while(j>0&&top[j-1]<u){top[j]=top[j-1];j--}top[j]=u}}
+    let m=0;for(let j=0;j<r;j++)m+=top[j];
+    d.sort((x,y)=>x-y);let k=0;for(const x of d){if(x>m)break;m-=x;k++}
+    return act+k}
+  const st=R>0?[{i:0,r:R,ph:0,inc:false}]:[];
+  function step(ms){const end=performance.now()+ms;
+    while(st.length){if((++nodes&255)===0&&performance.now()>end)return false;
+      const f=st[st.length-1];
+      if(f.ph===0){
+        if(f.r===0||f.i===N){leaf(f.r);st.pop();continue}
+        if(useUB&&best.length===K){const w=best[K-1];
+          if(w.fill===R){const ub=bound(f.i,f.r);if(ub<w.n||(ub===w.n&&(unl>w.unl||(unl===w.unl&&cost>=w.cost)))){st.pop();continue}}}
+        f.ph=1;
+        if(!(ak&&isAk(cand[f.i]))&&dom[f.i].every(j=>pk[j])){add(f.i);f.inc=true;st.push({i:f.i+1,r:f.r-1,ph:0,inc:false});continue}
+      }
+      if(f.ph===1){if(f.inc){rem(f.i);f.inc=false}f.ph=2;st.push({i:f.i+1,r:f.r,ph:0,inc:false});continue}
+      st.pop()}
+    return true}
+  return {R,step,best:()=>best.slice(),nodes:()=>nodes};
+}
+
+/* 最大羁绊 tab (generated comps; the sheet and click handlers call them "loop" for historical reasons) */
+let LSEL=null,MAXR=null;
+const loopKey=()=>S.board.map(u=>u.id+'*'+u.star).sort().join()+'|'+(S.band||'')+'|'+S.level;
+function openTraits(board,band){const {cnt}=tally(board,band);return TA.filter(t=>SHT[t.i]&&cnt[t.i]>0&&cnt[t.i]<t.bp[0]).map(t=>({tr:t,c:cnt[t.i]}))}
+function toComp(key,s){const base=S.board.map(u=>({id:u.id,star:u.star})),d=derive(base.concat(s.add.map(id=>({id,star:2}))),S.band);
+  return {...s,id:'max:'+key+':'+s.add.slice().sort().join('.'),band:S.band,board:d.board,ids:d.ids,tr:d.tr,solo:d.solo,openL:openTraits(d.board,S.band)}}
+// cached by board + band + population; a first 150 ms pass, then 40 ms slices until the search is done
+function loopRes(){const key=loopKey(),r0=MAXR;if(r0&&r0.key===key)return r0;
+  if(r0&&r0.timer)clearTimeout(r0.timer);
+  const sr=maxSearch(S.board,S.band,S.level),r={key,R:sr.R,done:false,list:[],timer:0};MAXR=r;
+  const sync=()=>{r.list=sr.best().map(s=>toComp(key,s))};
+  r.done=sr.step(150);sync();
+  if(!r.done){const run=()=>{if(MAXR!==r)return;r.done=sr.step(40);
+      if(r.done){sync();r.timer=0;if(S.rsort==='max')renderRec()}else r.timer=setTimeout(run,0)};
+    r.timer=setTimeout(run,0)}
+  return r}
+function loopC(id){if(LSEL&&LSEL.id===id)return LSEL;return MAXR&&MAXR.list.find(x=>x.id===id)||null}
+const loopName=c=>`${c.n} 个羁绊`;
+// 史密奇的解锁条件（云顶大数据 S19 资料库）：达到 9 级后，激活 9 个及以上的非单人羁绊。等级按人口上限判断；阵容里已有史密奇就不再标。
+const smOK=c=>S.level>=9&&c.n>=9&&!c.ids.includes('smeech');
+const SMK='<span class="smk" title="史密奇的解锁条件：达到 9 级后，激活 9 个及以上的非单人羁绊">满足史密奇解锁</span>';
+const loopMeta=(c,R)=>`${smOK(c)?SMK:''}新增 ${c.add.length} 个，共 ${c.cost} 费${c.unl?`<i class="sep">·</i>需解锁 ${c.unl} 个`:''}${c.open?`<i class="sep">·</i>${c.open} 个没激活`:''}${c.solo.length?`<i class="sep">·</i>另有专属 ${c.solo.length}`:''}${c.fill<R?`<i class="sep">·</i>空 ${R-c.fill} 人口`:''}`;
+const openChip=a=>`<span class="rt open"><b>${a.c}/${a.tr.bp[0]}</b>${esc(a.tr.n)}</span>`;
+const MAX_NOTE='<p class="muted rec-note">最大羁绊：保留当前阵容，补到右上角的人口上限，只求激活的乐队/流派和职业羁绊越多越好：可以有没激活的羁绊（卡片里灰色的「1/2」这种），也可以超过第一档。激活的羁绊越多越靠前，一样多时需要解锁的棋子少、费用低的靠前；专属羁绊不计数。新加的棋子按两星算，不加娑娜，也不加史密奇。人口 9 及以上、激活 9 个或更多的卡片标「满足史密奇解锁」：史密奇的解锁条件是达到 9 级后，激活 9 个及以上的非单人羁绊，R&B、心之钢这种 1 个就激活的也算（条件取自云顶大数据 S19 资料库，等级按人口上限判断）。每次改动都会把所有补法重新穷举一遍；空位多时要多算一会儿，没算完时列表顶部会提示，算完自动刷新。</p>';
+function loopHtml(){
+  const u=used(),R=S.level-u,sel=S.sel||{};
+  if(u<3)return `<p class="rc-empty">当前阵容至少 3 人口才开始推荐，现在是 ${u} 人口。</p>`+MAX_NOTE;
+  if(R<=0){const n=derive(S.board.map(x=>({id:x.id,star:x.star})),S.band).tr.length,ok=S.level>=9&&n>=9&&!onBoard('smeech');
+    return `<p class="rc-empty">${ok?SMK:''}人口已满（${u}/${S.level}），当前阵容激活了 ${n} 个羁绊。点右上角 + 提高人口，这里会按新的人口重新补。</p>`+MAX_NOTE}
+  const L=loopRes();
+  if(!L.list.length)return `<p class="rc-empty warn">在 ${S.level} 人口内找不到补法，可以提高人口或者换掉一个棋子再试。</p>`+MAX_NOTE;
+  const k=L.list.filter(smOK).length,n=L.list[0].n;
+  const head=`<p class="muted rc-sum">保留当前 ${u} 人口，补 ${R} 个空位，${L.done?`最多能激活 ${n} 个羁绊`:`目前找到最多 ${n} 个羁绊，还在搜索，算完会自动刷新`}${k?`，${k} 种满足史密奇解锁`:L.done&&S.level>=9&&!onBoard('smeech')?'，凑不到史密奇解锁要的 9 个':''}</p>`;
+  return head+L.list.map(c=>{const cur=sel.type==='loop'&&sel.id===c.id;
+    return `<article class="rc${cur?' sel':''}"><button class="rc-main" data-act="lp" data-id="${c.id}" aria-label="${loopName(c)}，查看羁绊和棋子">`+
+      `<span class="rc-h"><i class="q qL">${c.n}</i><b>${loopName(c)}</b></span>`+
+      `<span class="rc-av">${c.board.map(x=>rcAv(x.id,x.star,true)).join('')}</span>`+
+      `<span class="rc-t">${c.tr.map(a=>`<span class="rt lv${tierLv(a.tr,a.tier)}"><b>${a.c}</b>${esc(a.tr.n)}</span>`).join('')}${c.openL.map(openChip).join('')}</span>`+
+      `<span class="rc-m">${loopMeta(c,L.R)}</span></button>`+
+      `<button class="btn rc-go" data-act="lpgo" data-id="${c.id}" aria-label="把这套 ${loopName(c)} 套用到当前阵容">套用</button></article>`}).join('')+MAX_NOTE;
+}
+function loopDesc(c){
+  const pill=a=>`<span class="tr lv${tierLv(a.tr,a.tier||0)}"><i class="tn">${a.c}</i><b>${esc(a.tr.n)}</b>${pipsHtml(a.tr,a.c)}</span>`;
+  return `<div class="rcd"><div class="bar"><button class="btn primary" data-act="lpgo" data-id="${c.id}">套用到当前阵容</button><span class="small muted">把新增的 ${c.add.length} 个棋子（${c.add.map(id=>HI[id].n).join('、')}）加进当前阵容，可以撤销</span></div>`+
+    (smOK(c)?`<p class="note">这套在 ${S.level} 人口时场上有 ${c.n} 个非单人羁绊，满足史密奇的解锁条件（达到 9 级后，激活 9 个及以上的非单人羁绊）。</p>`:'')+
+    `<div class="blk"><h3>激活的羁绊</h3><div class="traits">${c.tr.map(pill).join('')}${c.solo.map(a=>`<span class="tr solo">${a.tr.n}</span>`).join('')}</div></div>`+
+    (c.openL.length?`<div class="blk"><h3>还没激活</h3><div class="traits">${c.openL.map(pill).join('')}</div></div>`:'')+
+    `<h3>棋子</h3></div>`;
+}
+function applyLoop(id){const c=loopC(id);if(!c)return;
+  S.undo=snap();const st=new Map(S.board.map(u=>[u.id,u.star]));
+  S.board=c.board.map(u=>({id:u.id,star:st.get(u.id)||u.star}));S.band=c.band||null;S.level=Math.min(11,Math.max(S.level,used()));
+  changed();toast(`已套用：${loopName(c)}`,true)}
+
+/* bottom sheet */
+function renderSheet(){
+  const el=$('#sheet'),sel=S.sel,root=document.documentElement;
+  if(!sel){el.hidden=true;root.style.setProperty('--sheet-h','0px');$('.page').style.paddingBottom='';return}
+  if(!MX)buildMatrix();
+  const cnt=tally(S.board,S.band).cnt;let title='',list=[],desc='';
+  if(sel.type==='cell'){const [o,c]=sel.k.split('|');title=`${nmR(o)} × ${nmC(c)}`;list=(MXD&&MXD.get(sel.k))||MX.cells.get(sel.k.replace(/-on/g,'-'))||[]}
+  else if(sel.type==='row'||sel.type==='col'){const k=sel.type==='row'?'o':'c';
+    if(sel.id[0]==='-'){title=(sel.type==='row'?'无乐队/流派的棋子':'无职业的棋子')+(sel.id==='-on'?'（阵容中）':'');list=H.filter(h=>!h.t.some(t=>TR[t].k===k)&&(sel.id!=='-on'||onBoard(h.id)))}
+    else{const t=TR[sel.id];title=`${esc(t.n)} <span class="muted num">档位 ${t.bp.join('/')}${t.stars?'（按星级）':''} · 当前 ${cnt[t.i]}</span>`;list=t.m;desc=traitDesc(t,cnt[t.i])}}
+  else if(sel.type==='comp'){const r=RCI[sel.id];title=`${esc(r.n)} <span class="muted">${r.q} 级 · ${RCG[r.g]||''} · ${esc(r.a)}</span>`;list=r.ids.map(id=>HI[id]);desc=compDesc(r)}
+  else if(sel.type==='loop'){const c=loopC(sel.id);if(!c){S.sel=null;renderSheet();return}
+    title=`${loopName(c)} <span class="muted">${loopMeta(c,c.fill)}</span>`;list=c.ids.map(id=>HI[id]);desc=loopDesc(c)}
+  else if(sel.type==='mine'){const c=mineC(sel.id);if(!c){S.sel=null;renderSheet();return}const d=mineD(c.id);
+    title=`${esc(c.name)} <span class="muted">我的阵容 · ${mineMeta(c)}</span>`;list=d.ids.map(id=>HI[id]);desc=mineDesc(c,d)}
+  else if(sel.type==='hero'){const h=HI[sel.id];title=h.n+` <span class="muted">${h.c} 费</span>`;list=[h]}
+  else if(sel.type==='fn'){const f=FNI[sel.id];list=H.filter(h=>provides(h,f));title=`${f.n} <span class="muted">阵容里 ${list.filter(h=>onBoard(h.id)).length} 个 · 共 ${list.length} 个棋子自带</span>`}
+  else{list=H.filter(h=>h.n.toLowerCase().includes(S.q)||h.id.includes(S.q));title=`「${esc(S.q)}」找到 ${list.length} 个棋子`}
+  list=list.slice().sort((a,b)=>(sel.type==='fn'?onBoard(b.id)-onBoard(a.id):0)||a.c-b.c||a.i-b.i);
+  $('#sheet-t').innerHTML=title;
+  $('#sheet-b').innerHTML=desc+(list.map(h=>heroRow(h,cnt)).join('')||'<p class="muted" style="padding:8px 0">没有符合的棋子。</p>');
+  el.hidden=false;
+  const hh=el.offsetHeight;root.style.setProperty('--sheet-h',hh+'px');$('.page').style.paddingBottom=(hh+32)+'px';
+}
+function render(){renderBoard();renderOverview();renderMatrix();renderRec();renderSheet()}
+function select(sel){
+  const cur=S.sel,same=cur&&sel&&cur.type===sel.type&&cur.k===sel.k&&cur.id===sel.id;
+  S.sel=same?null:sel;render();
+  if(S.sel&&sel.type!=='q')$('#sheet-b').scrollTop=0;
+}
+function autoName(board,band){
+  const a=activeList(board,band).filter(x=>x.tier&&isT(x.tr)).sort((x,y)=>y.c-x.c).slice(0,2).map(x=>x.c+x.tr.n);
+  return (a.join(' + ')||'散搭')+`（${board.length} 子）`;
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const act=el.getAttribute('data-act'),id=el.getAttribute('data-id'),i=+el.getAttribute('data-i');
+  if(act==='tog')toggle(id);
+  else if(act==='star'){const u=S.board.find(u=>u.id===id);if(u){u.star=u.star%3+1;changed()}}
+  else if(act==='lv+'){if(S.level<11){S.level++;persist();renderBoard()}else toast('人口上限是 11（国风卷轴）')}
+  else if(act==='lv-'){if(S.level>Math.max(1,used())){S.level--;persist();renderBoard()}else toast('先移出棋子，再降低人口')}
+  else if(act==='clear'){S.board=[];S.band=null;if(S.sel&&S.sel.type==='hero')S.sel=null;changed()}
+  else if(act==='save')saveCur();
+  else if(act==='mine')select({type:'mine',id});
+  else if(act==='minego')applyMine(id);
+  else if(act==='minecode'){const c=mineC(id);if(c)copyCode(c.board.filter(u=>HI[u.id]))}
+  else if(act==='minedel')delMine(id);
+  else if(act==='mx')select({type:'cell',k:el.getAttribute('data-k')});
+  else if(act==='mh'){const [t,v]=el.getAttribute('data-t').split(':');select({type:t,id:v})}
+  else if(act==='bsel')select({type:'hero',id});
+  else if(act==='fn')select({type:'fn',id});
+  else if(act==='sort'){const k=el.getAttribute('data-k');S.sort=S.sort.k===k?{k,d:-S.sort.d}:{k,d:k==='c'?1:-1};renderOverview()}
+  else if(act==='code')copyCode();
+  else if(act==='rc')select({type:'comp',id});
+  else if(act==='rcgo')applyComp(id);
+  else if(act==='lp'){const c=loopC(id);if(c){LSEL=c;select({type:'loop',id})}}
+  else if(act==='lpgo')applyLoop(id);
+  else if(act==='undo')undoComp();
+  else if(act==='rsort'){S.rsort=el.getAttribute('data-k');renderRec()}
+  else if(act==='close'){S.sel=null;$('#q').value='';S.q='';render()}
+});
+(function init(){
+  $('#lg-on').innerHTML=mxAv(HI.ahri,true);$('#lg-off').innerHTML=mxAv(HI.ahri,false);
+  $('#band').innerHTML='<option value="">未选择</option>'+BANDS.map(b=>`<option value="${b}">${TR[b].n}</option>`).join('');
+  $('#band').addEventListener('change',e=>{S.band=e.target.value||null;changed()});
+  $('#imp').addEventListener('submit',e=>{e.preventDefault();importCode($('#imp-in').value)});
+  $('#rec-n').textContent=`金铲铲官网 · ${RC.length} 套`;
+  $('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();S.sel=S.q?{type:'q'}:null;render()});
+  const top=$('.top'),setTop=()=>document.documentElement.style.setProperty('--top-h',top.offsetHeight+'px');
+  setTop();try{new ResizeObserver(setTop).observe(top)}catch(e){addEventListener('resize',setTop)}
+  render();
+})();
+</script>
+</body>
+</html>
